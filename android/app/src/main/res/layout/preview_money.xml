@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="14dp" android:background="@drawable/w_preview_bg">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Декабрь" android:textColor="#8E8E93" android:textSize="12sp" android:textStyle="bold"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="24 500 сом" android:textColor="#1EB8F5" android:textSize="22sp" android:textStyle="bold"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="0dp" android:layout_weight="1"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="↓ 60 000 сом" android:textColor="#000000" android:textSize="12sp"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="↑ 35 500 сом" android:textColor="#000000" android:textSize="12sp"/>
+</LinearLayout>

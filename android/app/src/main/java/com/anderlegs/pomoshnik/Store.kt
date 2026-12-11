@@ -86,7 +86,14 @@ object Store {
         d.copy(tasks = if (d.tasks.any { it.id == t.id }) d.tasks.map { if (it.id == t.id) t else it } else d.tasks + t)
     }
     fun deleteTask(id: String) = mutate { d -> d.copy(tasks = d.tasks.filter { it.id != id }) }
-    fun toggleTask(id: String) = mutate { d -> d.copy(tasks = d.tasks.map { if (it.id == id) it.copy(done = !it.done) else it }) }
+    fun toggleTask(id: String) = mutate { d ->
+        d.copy(tasks = d.tasks.map { if (it.id == id) it.copy(done = !it.done, doneAt = if (!it.done) System.currentTimeMillis() else null) else it })
+    }
+    fun toggleStar(id: String) = mutate { d -> d.copy(tasks = d.tasks.map { if (it.id == id) it.copy(important = !it.important) else it }) }
+    fun addSampleGoals() = mutate { d ->
+        val s = listOf("Работа" to "💼", "Личное" to "🙋", "Здоровье" to "🎾", "Деньги" to "💰", "Обучение" to "📚", "Семья" to "🏡")
+        d.copy(goals = d.goals + s.mapIndexed { i, (t, e) -> Goal(title = t, emoji = e, color = i) })
+    }
     fun toggleSubtask(taskId: String, subId: String) = mutate { d ->
         d.copy(tasks = d.tasks.map { t ->
             if (t.id != taskId) t else t.copy(subtasks = t.subtasks.map { if (it.id == subId) it.copy(done = !it.done) else it })

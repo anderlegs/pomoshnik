@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="14dp" android:background="@drawable/w_preview_bg">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Сегодня   ✓ 2/5"
+        android:textColor="#000000" android:textSize="15sp" android:textStyle="bold" android:layout_marginBottom="6dp"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="◯  💼 Созвон с командой" android:textColor="#000000" android:textSize="13sp" android:paddingVertical="3dp"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="◯  🎾 Тренировка" android:textColor="#000000" android:textSize="13sp" android:paddingVertical="3dp"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="✔  💰 Оплатить счета" android:textColor="#8E8E93" android:textSize="13sp" android:paddingVertical="3dp"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="◯  💧 Выпить воды" android:textColor="#000000" android:textSize="13sp" android:paddingVertical="3dp"/>
+</LinearLayout>

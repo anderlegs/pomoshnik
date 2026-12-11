@@ -47,6 +47,7 @@ data class TaskItem(
     val important: Boolean = false,
     val remind: Boolean = false,
     val done: Boolean = false,
+    val doneAt: Long? = null,
     val subtasks: List<Subtask> = emptyList(),
 )
 
@@ -151,6 +152,8 @@ object Palette {
     )
     val goals = listOf(0xFF1EB8F5, 0xFFF9D45C, 0xFF66D35E, 0xFFDE9BE6, 0xFFF66BA8, 0xFFA9B6BE, 0xFF4F6573, 0xFFFF8A4C)
     fun goal(i: Int): Long = goals[((i % goals.size) + goals.size) % goals.size]
-    const val green = 0xFF4CC25A
+    const val green = 0xFF5FCF5A
     const val red = 0xFFF0605D
+    const val yellow = 0xFFF7C948
+    const val orange = 0xFFFF9500
 }

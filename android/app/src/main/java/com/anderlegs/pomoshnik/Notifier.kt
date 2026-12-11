@@ -90,6 +90,23 @@ object Notifier {
         } catch (_: Exception) {}
     }
 
+    /** One-off notification (e.g. focus timer end). */
+    fun scheduleOne(ctx: Context, key: String, atMillis: Long, title: String, text: String) {
+        try {
+            val am = ctx.getSystemService(AlarmManager::class.java)
+            val pi = pending(ctx, key, title, text) ?: return
+            val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+            if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pi)
+        } catch (_: Exception) {}
+    }
+
+    fun cancelOne(ctx: Context, key: String) {
+        try {
+            pending(ctx, key, create = false)?.let { ctx.getSystemService(AlarmManager::class.java).cancel(it); it.cancel() }
+        } catch (_: Exception) {}
+    }
+
     fun show(ctx: Context, key: String, title: String, text: String) {
         createChannel(ctx)
         val open = PendingIntent.getActivity(

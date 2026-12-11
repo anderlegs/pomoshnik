@@ -5,9 +5,10 @@
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:minResizeWidth="110dp"
-    android:minResizeHeight="60dp"
+    android:minResizeHeight="100dp"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen"
     android:description="@string/w_money"
+    android:previewLayout="@layout/preview_money"
     android:initialLayout="@layout/glance_default_loading_layout" />

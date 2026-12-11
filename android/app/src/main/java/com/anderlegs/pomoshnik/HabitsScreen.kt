@@ -1,20 +1,23 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalFoundationApi::class)
 
 package com.anderlegs.pomoshnik
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,19 +28,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddCircle
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.RemoveCircle
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,175 +48,247 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
-private val weekdays = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+private val weekdaysFull = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье")
 
 @Composable
 fun HabitsScreen() {
     val d by Store.data.collectAsState()
     var editing by remember { mutableStateOf<Habit?>(null) }
-    val accent = MaterialTheme.colorScheme.primary
+    var moodOpen by rememberSaveable { mutableStateOf(true) }
+    var dailyOpen by rememberSaveable { mutableStateOf(true) }
+    var weeklyOpen by rememberSaveable { mutableStateOf(true) }
+    val daily = d.habits.filter { !it.weekly }
+    val weekly = d.habits.filter { it.weekly }
 
-    LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp)) {
-        item {
-            SectionTitle("Привычки") {
-                IconButton(onClick = { editing = Habit(title = "") }) { Icon(Icons.Default.Add, "Добавить", tint = accent) }
+    Column(Modifier.fillMaxSize()) {
+        LargeTitle("Привычки") {
+            IconButton(onClick = { editing = Habit(title = "") }) { Icon(Icons.Rounded.Add, "Добавить", tint = accent()) }
+        }
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { SectionHeader("ТРЕКЕР НАСТРОЕНИЯ", moodOpen) { moodOpen = !moodOpen } }
+            if (moodOpen) item { MoodCard(d) }
+            item { SectionHeader("ЕЖЕДНЕВНЫЕ", dailyOpen) { dailyOpen = !dailyOpen } }
+            if (dailyOpen) {
+                if (daily.isEmpty()) item { EmptyCard("Например: 20 отжиманий, вода, чтение") }
+                items(daily, key = { it.id }) { h -> HabitRow(h) { editing = h } }
+            }
+            item { SectionHeader("ЕЖЕНЕДЕЛЬНЫЕ", weeklyOpen) { weeklyOpen = !weeklyOpen } }
+            if (weeklyOpen) {
+                if (weekly.isEmpty()) item { EmptyCard("Например: спортзал 3 раза, звонок родителям") }
+                items(weekly, key = { it.id }) { h -> HabitRow(h) { editing = h } }
             }
         }
-        if (d.habits.isEmpty()) item { EmptyCard("🔁", "Добавь привычку: вода, зарядка, чтение…") }
-        else item {
-            val done = d.habits.count { it.isDone() }
-            Text("Выполнено $done из ${d.habits.size}", color = subColor(), modifier = Modifier.padding(horizontal = 18.dp))
-        }
-        items(d.habits, key = { it.id }) { h ->
-            val done = h.isDone()
-            Row(
-                Modifier.padding(horizontal = 14.dp, vertical = 5.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                    .background(cardColor()).clickable { editing = h }.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(h.emoji, fontSize = 28.sp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(h.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    val period = if (h.weekly) "в неделю" + (h.weekday?.let { " · ${weekdays[it - 1]}" } ?: "") else "в день"
-                    val sub = "${h.count()}/${h.target} $period" + if (h.times.isNotEmpty()) "  ·  🔔 ${h.times.joinToString(", ")}" else ""
-                    Text(sub, fontSize = 12.sp, color = subColor())
-                    Row(Modifier.padding(top = 6.dp)) {
-                        (6 downTo 0).forEach { back ->
-                            val day = LocalDate.now().minusDays(back.toLong())
-                            val ok = (h.log[day.toString()] ?: 0) > 0
-                            Box(
-                                Modifier.padding(end = 4.dp).size(10.dp).clip(CircleShape)
-                                    .background(if (ok) accent else MaterialTheme.colorScheme.surfaceVariant)
-                            )
-                        }
-                    }
-                }
-                Box(
-                    Modifier.size(46.dp).clip(CircleShape)
-                        .background(if (done) accent else accent.copy(alpha = 0.12f))
-                        .clickable { Store.tapHabit(h.id) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(if (done) "✓" else if (h.target > 1) "${h.count()}" else "+",
-                        color = if (done) Color.White else accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        item { MoodHistory(d) }
     }
     editing?.let { HabitEditor(it) { editing = null } }
 }
 
 @Composable
-private fun MoodHistory(d: AppData) {
-    SectionTitle("Настроение за 2 недели")
-    Column(Modifier.padding(horizontal = 14.dp).fillMaxWidth().card(12)) {
-        val days = (13 downTo 0).map { LocalDate.now().minusDays(it.toLong()) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            days.forEach { day ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    val m = d.moods[day.toString()]
-                    Box(Modifier.height(60.dp).width(14.dp), contentAlignment = Alignment.BottomCenter) {
-                        if (m != null) Box(
-                            Modifier.width(10.dp).height((12 + m * 8).dp).clip(RoundedCornerShape(5.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f + m * 0.1f))
-                        )
-                    }
-                    Text(m?.let { Moods.emoji[it] } ?: "·", fontSize = 11.sp)
-                    Text("${day.dayOfMonth}", fontSize = 9.sp, color = subColor())
+fun HabitRow(h: Habit, onEdit: (() -> Unit)?) {
+    val count = h.count()
+    val done = count >= h.target
+    val color = if (h.weekly) RedC else GreenC
+    val ac = accent()
+    val track = subColor().copy(alpha = 0.25f)
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.fillMaxWidth().alpha(if (done) 0.75f else 1f).clip(RoundedCornerShape(18.dp)).background(cardColor())
+                .combinedClickable(onClick = { onEdit?.invoke() ?: Store.tapHabit(h.id) }, onLongClick = { menu = true })
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(30.dp).clip(CircleShape).clickable { Store.tapHabit(h.id) }, contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(30.dp)) {
+                    val sw = 3.dp.toPx()
+                    drawCircle(track, radius = size.minDimension / 2 - sw / 2, style = Stroke(sw))
+                    val frac = (count.toFloat() / h.target.coerceAtLeast(1)).coerceAtMost(1f)
+                    drawArc(if (done) ac else color, -90f, 360f * frac, false,
+                        topLeft = Offset(sw / 2, sw / 2), size = androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw),
+                        style = Stroke(sw, cap = StrokeCap.Round))
+                    if (done) drawCircle(ac, radius = size.minDimension / 2 - 4.dp.toPx())
+                }
+                Icon(Icons.Rounded.Check, null, tint = if (done) Color.White else subColor().copy(alpha = 0.5f), modifier = Modifier.size(14.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(h.emoji, fontSize = 20.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(h.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (done) subColor() else primaryText())
+                if (h.times.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Notifications, null, tint = OrangeC, modifier = Modifier.size(11.dp)); Spacer(Modifier.width(3.dp))
+                    Text(h.times.joinToString(", "), fontSize = 11.sp, color = OrangeC, maxLines = 1)
                 }
             }
+            Text("$count/${h.target}", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                color = if (done) ac else if (count > 0) color else subColor())
         }
-        val vals = days.mapNotNull { d.moods[it.toString()] }
-        if (vals.isNotEmpty()) {
-            val avg = vals.average().toInt()
-            Text("В среднем: ${Moods.emoji[avg]} ${Moods.label[avg]}", fontSize = 13.sp, color = subColor(), modifier = Modifier.padding(top = 8.dp))
+        DropdownMenu(menu, { menu = false }) {
+            if (onEdit != null) DropdownMenuItem(text = { Text("Изменить") }, onClick = { menu = false; onEdit() })
+            DropdownMenuItem(text = { Text("Удалить", color = RedC) }, onClick = { menu = false; Store.deleteHabit(h.id) })
         }
     }
 }
 
-private val habitEmojis = listOf("✨", "💧", "🏃", "💪", "📚", "🧘", "🥗", "😴", "🚭", "🦷", "💊", "🙏", "✍️", "🇬🇧", "🚶", "🧹")
+@Composable
+fun MoodCard(d: AppData) {
+    var weekOffset by remember { mutableIntStateOf(0) }
+    val today = LocalDate.now()
+    val cur = d.moods[today.toString()]
+    val weekStart = today.weekStart().plusWeeks(weekOffset.toLong())
+    val days = (0L..6L).map { weekStart.plusDays(it) }
+    val levels = days.map { d.moods[it.toString()] }
+
+    Column(Modifier.fillMaxWidth().card(16), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Как ты себя чувствуешь?", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = primaryText())
+        Text("Сегодня, ${today.dayMonth()}", fontSize = 12.sp, color = subColor())
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Moods.emoji.forEachIndexed { i, e ->
+                val sel = cur == i
+                Box(
+                    Modifier.size(42.dp).clip(CircleShape).background(if (sel) YellowC.copy(alpha = 0.35f) else fill(0.05f))
+                        .clickable { Store.setMood(today.toString(), if (sel) null else i) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(e, fontSize = if (sel) 28.sp else 21.sp, modifier = Modifier.alpha(if (cur == null || sel) 1f else 0.45f)) }
+            }
+        }
+        cur?.let { Text(Moods.label[it], fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = OrangeC) }
+        HorizontalDivider(color = fill(0.1f))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { weekOffset-- }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = accent()) }
+            Text("${weekStart.dayOfMonth}–${weekStart.plusDays(6).dayMonth()}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                color = primaryText(), modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            IconButton(onClick = { if (weekOffset < 0) weekOffset++ }, enabled = weekOffset < 0) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = if (weekOffset < 0) accent() else subColor())
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().height(150.dp)) {
+            val w = maxWidth; val h = maxHeight - 20.dp
+            val step = w / 7
+            fun y(l: Int) = h - (h * ((l + 0.5f) / 7f))
+            Canvas(Modifier.fillMaxSize()) {
+                val pts = levels.mapIndexedNotNull { i, l -> l?.let { Offset((step * i + step / 2).toPx(), y(it).toPx()) } }
+                if (pts.size > 1) {
+                    val p = Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) } }
+                    drawPath(p, YellowC, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                }
+            }
+            levels.forEachIndexed { i, l ->
+                if (l != null) Text(Moods.emoji[l], fontSize = 20.sp, modifier = Modifier.offset(x = step * i + step / 2 - 12.dp, y = y(l) - 14.dp))
+            }
+            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+                days.forEach { day ->
+                    Text(day.weekdayShort(), fontSize = 11.sp, color = if (day == today) accent() else subColor(),
+                        fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+        }
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(YellowC.copy(alpha = 0.22f)).clickable {
+                val summary = days.zip(levels).mapNotNull { (dd, l) -> l?.let { "${dd.weekdayShort()}: ${Moods.label[it]}" } }.joinToString("; ")
+                ChatEngine.ask("Вот моё настроение за неделю: ${summary.ifEmpty { "нет записей" }}. Дай короткие практичные советы, что мне сделать, чтобы чувствовать себя лучше.")
+            }.padding(12.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text("✨ Советы, что делать", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = OrangeC) }
+    }
+}
 
 @Composable
 fun HabitEditor(initial: Habit, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    val isNew = Store.d.habits.none { it.id == initial.id }
+    val isNew = remember { Store.d.habits.none { it.id == initial.id } }
     var title by remember { mutableStateOf(initial.title) }
     var emoji by remember { mutableStateOf(initial.emoji) }
     var weekly by remember { mutableStateOf(initial.weekly) }
     var target by remember { mutableIntStateOf(initial.target) }
-    var weekday by remember { mutableStateOf(initial.weekday) }
+    var weekday by remember { mutableStateOf(initial.weekday ?: 1) }
     val times = remember { mutableStateListOf(*initial.times.toTypedArray()) }
+    var wdMenu by remember { mutableStateOf(false) }
+    val text = primaryText()
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background) {
-        Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp).navigationBarsPadding().verticalScroll(rememberScrollState())) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (isNew) "Новая привычка" else "Привычка", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                if (!isNew) IconButton(onClick = { Store.deleteHabit(initial.id); onDismiss() }) {
-                    Icon(Icons.Default.Delete, "Удалить", tint = Color(Palette.red))
-                }
+    IosSheet(onDismiss) {
+        SheetBar(if (title.isBlank()) "Новая привычка" else title, onCancel = onDismiss, doneEnabled = title.isNotBlank(), onDone = {
+            Store.upsertHabit(initial.copy(title = title.trim(), emoji = emoji, weekly = weekly, target = target,
+                weekday = if (weekly && times.isNotEmpty()) weekday else null, times = times.toList().sorted()))
+            onDismiss()
+        })
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
+            FormSection {
+                FormRow { FormField(title, { title = it }, "Название") }
+                FormDivider()
+                FormRow { FormField(emoji, { v -> if (v.isNotBlank()) emoji = v.trim().let { if (it.length > 4) it.substring(it.length - 2) else it } }, "Эмодзи") }
             }
-            OutlinedTextField(title, { title = it }, label = { Text("Название") }, modifier = Modifier.fillMaxWidth())
-            FlowRow(Modifier.padding(top = 8.dp)) {
-                habitEmojis.forEach { e ->
-                    Box(
-                        Modifier.padding(3.dp).size(42.dp).clip(CircleShape)
-                            .background(if (e == emoji) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else cardColor())
-                            .clickable { emoji = e },
-                        contentAlignment = Alignment.Center,
-                    ) { Text(e, fontSize = 20.sp) }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            SegmentedTwo("Каждый день", "Раз в неделю", weekly, { weekly = it }, Modifier.fillMaxWidth())
-            Row(Modifier.padding(top = 12.dp).fillMaxWidth().card(8), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (weekly) "Сколько раз в неделю" else "Сколько раз в день", Modifier.weight(1f))
-                TextButton(onClick = { if (target > 1) target-- }) { Text("−", fontSize = 20.sp) }
-                Text("$target", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { if (target < 50) target++ }) { Text("+", fontSize = 20.sp) }
-            }
-            Text("Напоминания", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
-            if (weekly) {
-                Text("День недели для напоминания", fontSize = 13.sp, color = subColor())
-                Row {
-                    weekdays.forEachIndexed { i, w -> Chip(w, weekday == i + 1) { weekday = if (weekday == i + 1) null else i + 1 } }
-                }
-            }
-            times.forEachIndexed { i, t ->
-                Row(Modifier.padding(vertical = 2.dp).fillMaxWidth().card(6), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { pickTime(ctx, t.toTime()) { times[i] = it.hm() } }, modifier = Modifier.weight(1f)) {
-                        Text("🔔 $t", fontSize = 16.sp)
+            FormSection {
+                Box(Modifier.padding(12.dp)) { Segmented(listOf("Каждый день", "Каждую неделю"), if (weekly) 1 else 0, { weekly = it == 1 }, Modifier.fillMaxWidth()) }
+                FormDivider()
+                FormRow {
+                    Text("Сколько раз: $target", fontSize = 17.sp, color = text, modifier = Modifier.weight(1f))
+                    Row(Modifier.clip(RoundedCornerShape(8.dp)).background(fill(0.07f))) {
+                        Text("−", fontSize = 20.sp, color = text, modifier = Modifier.clickable { if (target > 1) target-- }.padding(horizontal = 16.dp, vertical = 4.dp))
+                        Text("+", fontSize = 20.sp, color = text, modifier = Modifier.clickable { if (target < 20) target++ }.padding(horizontal = 16.dp, vertical = 4.dp))
                     }
-                    IconButton(onClick = { times.removeAt(i) }) { Icon(Icons.Default.Close, "Убрать", tint = subColor()) }
                 }
             }
-            TextButton(onClick = { pickTime(ctx, null) { if (it.hm() !in times) times.add(it.hm()) } }) {
-                Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Добавить время")
+            FormSection(footer = if (times.isEmpty()) null else if (weekly) "Уведомления раз в неделю" else "Уведомления каждый день: ${times.size} раз(а)") {
+                FormRow {
+                    Icon(Icons.Filled.Notifications, null, tint = accent(), modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
+                    Text("Напоминание", fontSize = 17.sp, color = text, modifier = Modifier.weight(1f))
+                    IosSwitch(times.isNotEmpty(), { on -> times.clear(); if (on) times.add("09:00") })
+                }
+                times.forEachIndexed { i, t ->
+                    FormDivider()
+                    FormRow {
+                        Text("Время ${i + 1}", fontSize = 17.sp, color = text, modifier = Modifier.weight(1f))
+                        IChip(t, accent()) { pickTime(ctx, t.toTime()) { times[i] = it.hm() } }
+                        if (times.size > 1) {
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Rounded.RemoveCircle, "Убрать", tint = RedC, modifier = Modifier.size(22.dp).clickable { times.removeAt(i) })
+                        }
+                    }
+                }
+                if (times.isNotEmpty()) {
+                    FormDivider()
+                    FormRow(onClick = {
+                        val last = times.lastOrNull()?.toTime() ?: java.time.LocalTime.of(9, 0)
+                        val n = last.plusHours(3).hm(); if (n !in times) times.add(n)
+                    }) {
+                        Icon(Icons.Rounded.AddCircle, null, tint = accent(), modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
+                        Text("Добавить время", fontSize = 17.sp, color = accent())
+                    }
+                    if (weekly) {
+                        FormDivider()
+                        FormRow(onClick = { wdMenu = true }) {
+                            Text("День недели", fontSize = 17.sp, color = text, modifier = Modifier.weight(1f))
+                            Box {
+                                Text(weekdaysFull[(weekday - 1).coerceIn(0, 6)], fontSize = 17.sp, color = subColor())
+                                DropdownMenu(wdMenu, { wdMenu = false }) {
+                                    weekdaysFull.forEachIndexed { i, n -> DropdownMenuItem(text = { Text(n) }, onClick = { weekday = i + 1; wdMenu = false }) }
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.height(12.dp))
-            Button(
-                onClick = {
-                    Store.upsertHabit(initial.copy(
-                        title = title.trim(), emoji = emoji, weekly = weekly, target = target,
-                        weekday = if (weekly) weekday else null, times = times.toList().sorted(),
-                    ))
-                    onDismiss()
-                },
-                enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp),
-            ) { Text(if (isNew) "Добавить" else "Сохранить", fontSize = 16.sp) }
+            if (!isNew) FormSection {
+                FormRow(onClick = { Store.deleteHabit(initial.id); onDismiss() }) { Text("Удалить привычку", color = RedC, fontSize = 17.sp) }
+            }
         }
     }
 }
