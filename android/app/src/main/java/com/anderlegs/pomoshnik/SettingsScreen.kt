@@ -109,6 +109,12 @@ fun SettingsDialog(onDismiss: () -> Unit, onUpdate: (UpdateInfo) -> Unit) {
                 }
             }
 
+            FormSection("Тема") {
+                Box(Modifier.padding(12.dp)) {
+                    Segmented(listOf("Как в системе", "Светлая", "Тёмная"), Prefs.themeMode.intValue, { Prefs.setTheme(it) }, Modifier.fillMaxWidth())
+                }
+            }
+
             FormSection("Цвет оформления", "Меняет цвет галочек, кнопок, сообщений и виджетов.") {
                 for (row in 0 until 2) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -138,6 +144,26 @@ fun SettingsDialog(onDismiss: () -> Unit, onUpdate: (UpdateInfo) -> Unit) {
             FormSection("Виджеты") {
                 Text("Зажми пустое место на рабочем столе → «Виджеты» → «Помощник». Виджеты: «Сегодня» (задачи и привычки с галочками), «Финансы», «Настроение».",
                     fontSize = 13.sp, color = text, modifier = Modifier.padding(16.dp))
+            }
+
+            FormSection("Будильник задач", "Если у задачи включено «Напомнить», в это время на весь экран, даже заблокированный, появится будильник: «Отложить» на 10 минут или смахни вправо, чтобы начать задачу.") {
+                FormRow {
+                    Text("Будильник вместо уведомления", fontSize = 17.sp, color = primaryText(), modifier = Modifier.weight(1f))
+                    IosSwitch(Prefs.alarmMode.value, { Prefs.setAlarmMode(it) })
+                }
+                if (Prefs.alarmMode.value && !Notifier.canFullScreen(ctx)) {
+                    FormDivider()
+                    LinkRow(Icons.Outlined.NotificationsActive, "⚠️ Разрешить показ на весь экран") {
+                        runCatching {
+                            ctx.startActivity(Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", android.net.Uri.parse("package:${ctx.packageName}")))
+                        }
+                    }
+                }
+                FormDivider()
+                LinkRow(Icons.Outlined.NotificationsActive, "Проверить будильник") {
+                    val t = TaskItem(title = "Проверка будильника", note = "Смахни вправо, чтобы начать")
+                    Notifier.showAlarm(ctx, t.id, t.title, t.note)
+                }
             }
 
             FormSection("Уведомления") {

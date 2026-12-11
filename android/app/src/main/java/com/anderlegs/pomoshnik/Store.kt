@@ -24,17 +24,23 @@ object Prefs {
     val accent = mutableIntStateOf(0)
     val bgVersion = mutableIntStateOf(0)
     val speakAll = mutableStateOf(false)
+    val themeMode = mutableIntStateOf(0) // 0 = как в системе, 1 = светлая, 2 = тёмная
+    val alarmMode = mutableStateOf(true)
 
     fun init(ctx: Context) {
         if (::sp.isInitialized) return
         sp = ctx.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
         accent.intValue = sp.getInt("accent", 0).coerceIn(0, Palette.accents.lastIndex)
         speakAll.value = sp.getBoolean("speak_all", false)
+        themeMode.intValue = sp.getInt("theme_mode", 0)
+        alarmMode.value = sp.getBoolean("alarm_mode", true)
     }
 
     fun str(k: String, def: String = ""): String = sp.getString(k, def) ?: def
     fun put(k: String, v: String) = sp.edit().putString(k, v).apply()
     fun setAccent(i: Int) { accent.intValue = i; sp.edit().putInt("accent", i).apply() }
+    fun setTheme(m: Int) { themeMode.intValue = m; sp.edit().putInt("theme_mode", m).apply() }
+    fun setAlarmMode(v: Boolean) { alarmMode.value = v; sp.edit().putBoolean("alarm_mode", v).apply() }
     fun setSpeakAll(v: Boolean) { speakAll.value = v; sp.edit().putBoolean("speak_all", v).apply() }
     val accentColor: Long get() = Palette.accents[accent.intValue].second
 }

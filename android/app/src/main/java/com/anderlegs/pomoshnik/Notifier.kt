@@ -29,7 +29,9 @@ object Notifier {
         )
     }
 
-    private data class Plan(val key: String, val at: LocalDateTime, val title: String, val text: String)
+    const val ALARM_CHANNEL = "task_alarms"
+
+    private data class Plan(val key: String, val at: LocalDateTime, val title: String, val text: String, val taskId: String? = null)
 
     private fun plans(d: AppData, now: LocalDateTime): List<Plan> {
         val out = mutableListOf<Plan>()
@@ -39,7 +41,7 @@ object Notifier {
             val at = t.day.toDate().atTime(tm)
             if (at.isAfter(now)) {
                 val g = d.goal(t.goalId)
-                out += Plan("task-${t.id}", at, (g?.emoji?.plus(" ") ?: "") + t.title, if (t.note.isNotBlank()) t.note else "Пора: ${tm.hm()}")
+                out += Plan("task-${t.id}", at, (g?.emoji?.plus(" ") ?: "") + t.title, if (t.note.isNotBlank()) t.note else "Пора: ${tm.hm()}", t.id)
             }
         }
         for (h in d.habits) {
@@ -60,12 +62,13 @@ object Notifier {
         return out
     }
 
-    private fun pending(ctx: Context, key: String, title: String = "", text: String = "", create: Boolean = true): PendingIntent? {
+    private fun pending(ctx: Context, key: String, title: String = "", text: String = "", create: Boolean = true, taskId: String? = null): PendingIntent? {
         val i = Intent(ctx, AlarmReceiver::class.java).apply {
             action = ACTION
             data = Uri.parse("pomo://$key")
             putExtra("title", title)
             putExtra("text", text)
+            if (taskId != null) putExtra("taskId", taskId)
         }
         val flags = PendingIntent.FLAG_IMMUTABLE or (if (create) PendingIntent.FLAG_UPDATE_CURRENT else PendingIntent.FLAG_NO_CREATE)
         return PendingIntent.getBroadcast(ctx, key.hashCode(), i, flags)
@@ -82,7 +85,7 @@ object Notifier {
             val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
             for (p in list) {
                 val ms = p.at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                val pi = pending(ctx, p.key, p.title, p.text) ?: continue
+                val pi = pending(ctx, p.key, p.title, p.text, taskId = p.taskId) ?: continue
                 if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
                 else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
             }
@@ -91,10 +94,10 @@ object Notifier {
     }
 
     /** One-off notification (e.g. focus timer end). */
-    fun scheduleOne(ctx: Context, key: String, atMillis: Long, title: String, text: String) {
+    fun scheduleOne(ctx: Context, key: String, atMillis: Long, title: String, text: String, taskId: String? = null) {
         try {
             val am = ctx.getSystemService(AlarmManager::class.java)
-            val pi = pending(ctx, key, title, text) ?: return
+            val pi = pending(ctx, key, title, text, taskId = taskId) ?: return
             val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
             if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pi)
             else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pi)
@@ -105,6 +108,67 @@ object Notifier {
         try {
             pending(ctx, key, create = false)?.let { ctx.getSystemService(AlarmManager::class.java).cancel(it); it.cancel() }
         } catch (_: Exception) {}
+    }
+
+    fun createAlarmChannel(ctx: Context) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(ALARM_CHANNEL) != null) return
+        val sound = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
+            ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+        nm.createNotificationChannel(
+            NotificationChannel(ALARM_CHANNEL, "Будильник задач", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Полноэкранный будильник в момент задачи"
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 800, 600, 800, 600, 800)
+                setSound(sound, android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                setBypassDnd(true)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            }
+        )
+    }
+
+    fun alarmNotifId(taskId: String) = ("alarm-" + taskId).hashCode()
+
+    fun canFullScreen(ctx: Context): Boolean =
+        Build.VERSION.SDK_INT < 34 || ctx.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+
+    /** Full-screen alarm for a task (like the system alarm clock). */
+    fun showAlarm(ctx: Context, taskId: String, title: String, text: String) {
+        createAlarmChannel(ctx)
+        fun act(action: String, rc: Int): PendingIntent = PendingIntent.getActivity(
+            ctx, alarmNotifId(taskId) + rc,
+            Intent(ctx, AlarmActivity::class.java).putExtra("taskId", taskId).putExtra("title", title).putExtra("text", text)
+                .putExtra("action", action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val full = act("show", 0)
+        val n = NotificationCompat.Builder(ctx, ALARM_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setColor(Prefs.accentColor.toInt())
+            .setContentTitle("⏰ " + title)
+            .setContentText(text)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setFullScreenIntent(full, true)
+            .setContentIntent(full)
+            .addAction(0, "Отложить", act("snooze", 1))
+            .addAction(0, "Начать", act("start", 2))
+            .build()
+        n.flags = n.flags or android.app.Notification.FLAG_INSISTENT
+        try { NotificationManagerCompat.from(ctx).notify(alarmNotifId(taskId), n) } catch (_: SecurityException) {}
+    }
+
+    fun stopAlarm(ctx: Context, taskId: String) {
+        NotificationManagerCompat.from(ctx).cancel(alarmNotifId(taskId))
+    }
+
+    fun snooze(ctx: Context, taskId: String, title: String, text: String, minutes: Int = 10) {
+        stopAlarm(ctx, taskId)
+        scheduleOne(ctx, "snooze-$taskId", System.currentTimeMillis() + minutes * 60_000L, title, text, taskId)
     }
 
     fun show(ctx: Context, key: String, title: String, text: String) {
@@ -130,7 +194,12 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Store.init(context)
         val key = intent.data?.host ?: intent.data?.toString() ?: "x"
-        Notifier.show(context, key, intent.getStringExtra("title") ?: "Помощник", intent.getStringExtra("text") ?: "")
+        val title = intent.getStringExtra("title") ?: "Помощник"
+        val text = intent.getStringExtra("text") ?: ""
+        val taskId = intent.getStringExtra("taskId")
+        val task = taskId?.let { id -> Store.d.tasks.firstOrNull { it.id == id } }
+        if (task != null && !task.done && Prefs.alarmMode.value) Notifier.showAlarm(context, task.id, title, text)
+        else Notifier.show(context, key, title, text)
         Notifier.rescheduleAll(context)
     }
 }

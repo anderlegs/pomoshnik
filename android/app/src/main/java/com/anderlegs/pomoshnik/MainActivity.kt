@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
     private fun readTab(i: Intent?) {
         val t = i?.getIntExtra("tab", -1) ?: -1
         if (t in 0..4) UiState.tab.intValue = t
+        i?.getStringExtra("focusTask")?.let { UiState.tab.intValue = 1; UiState.focusTask.value = it }
     }
 
     override fun onResume() {
@@ -91,6 +92,7 @@ class MainActivity : ComponentActivity() {
 object UiState {
     val tab = mutableIntStateOf(1)
     val newTask = mutableStateOf<TaskItem?>(null)
+    val focusTask = mutableStateOf<String?>(null)
 }
 
 /** Chat state lives outside the screen so streaming continues when switching tabs. */
@@ -145,7 +147,7 @@ fun Root() {
     var tab by UiState.tab
     var showSettings by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
-    val dark = isSystemInDarkTheme()
+    val dark = isDark()
     val view = LocalView.current
 
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -173,13 +175,14 @@ fun Root() {
         }
     }
     UiState.newTask.value?.let { t -> TaskEditor(t) { UiState.newTask.value = null } }
+    UiState.focusTask.value?.let { id -> Store.d.tasks.firstOrNull { it.id == id } }?.let { t -> FocusView(t) { UiState.focusTask.value = null } }
     if (showSettings) SettingsDialog(onDismiss = { showSettings = false }, onUpdate = { update = it })
     update?.let { UpdateDialog(it) { update = null } }
 }
 
 @Composable
 private fun TabBar(tab: Int, onTab: (Int) -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier) {
-    val dark = isSystemInDarkTheme()
+    val dark = isDark()
     val barBg = if (dark) Color(0xF21C1C1E) else Color(0xF2FAFAFC)
     val stroke = primaryText().copy(alpha = 0.08f)
     Row(

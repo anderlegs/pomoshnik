@@ -3,4 +3,7 @@
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:colorAccent">#1EB8F5</item>
     </style>
+    <style name="AlarmTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 </resources>

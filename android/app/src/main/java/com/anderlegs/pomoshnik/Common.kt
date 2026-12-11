@@ -80,7 +80,7 @@ import java.time.LocalTime
 @Composable
 fun PomoTheme(content: @Composable () -> Unit) {
     val accent = accent()
-    val dark = isSystemInDarkTheme()
+    val dark = isDark()
     val scheme = if (dark) darkColorScheme(
         primary = accent, onPrimary = Color.White, secondary = accent,
         background = Color.Black, onBackground = Color.White,
@@ -97,10 +97,11 @@ fun PomoTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
+@Composable fun isDark(): Boolean = when (Prefs.themeMode.intValue) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
 @Composable fun accent(): Color = Color(Palette.accents[Prefs.accent.intValue].second)
-@Composable fun bgColor(): Color = if (isSystemInDarkTheme()) Color.Black else Color(0xFFF2F2F7)
-@Composable fun cardColor(): Color = if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color.White
-@Composable fun primaryText(): Color = if (isSystemInDarkTheme()) Color.White else Color.Black
+@Composable fun bgColor(): Color = if (isDark()) Color.Black else Color(0xFFF2F2F7)
+@Composable fun cardColor(): Color = if (isDark()) Color(0xFF1C1C1E) else Color.White
+@Composable fun primaryText(): Color = if (isDark()) Color.White else Color.Black
 @Composable fun subColor(): Color = Color(0xFF8E8E93)
 @Composable fun fill(alpha: Float): Color = primaryText().copy(alpha = alpha)
 
@@ -208,7 +209,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
                 Modifier.weight(1f)
                     .then(if (sel) Modifier.shadow(2.dp, RoundedCornerShape(7.dp)) else Modifier)
                     .clip(RoundedCornerShape(7.dp))
-                    .background(if (sel) (if (isSystemInDarkTheme()) Color(0xFF636366) else Color.White) else Color.Transparent)
+                    .background(if (sel) (if (isDark()) Color(0xFF636366) else Color.White) else Color.Transparent)
                     .clickable { onSelect(i) }.padding(vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(label, fontSize = 13.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium, color = primaryText()) }
