@@ -1,0 +1,5 @@
+<resources>
+    <string name="w_today">Задачи на сегодня с галочками</string>
+    <string name="w_habits">Привычки на сегодня</string>
+    <string name="w_money">Доходы и расходы за месяц</string>
+</resources>
