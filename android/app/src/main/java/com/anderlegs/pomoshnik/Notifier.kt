@@ -31,7 +31,7 @@ object Notifier {
 
     const val ALARM_CHANNEL = "task_alarms"
 
-    private data class Plan(val key: String, val at: LocalDateTime, val title: String, val text: String, val taskId: String? = null)
+    private data class Plan(val key: String, val at: LocalDateTime, val title: String, val text: String, val taskId: String? = null, val open: String? = null)
 
     private fun plans(d: AppData, now: LocalDateTime): List<Plan> {
         val out = mutableListOf<Plan>()
@@ -59,16 +59,37 @@ object Notifier {
                 out += Plan("habit-${h.id}-$i", at, "${h.emoji} ${h.title}", "Время для привычки")
             }
         }
+        val n = d.nzt
+        if (n.enabled) {
+            fun next(s: String): LocalDateTime? {
+                val tm = s.toTime() ?: return null
+                val at = LocalDate.now().atTime(tm)
+                return if (at.isAfter(now)) at else at.plusDays(1)
+            }
+            next(n.wake)?.let {
+                out += if (n.wakeAlarm) Plan("nzt-wake", it, "☀️ Подъём", "Доброе утро! Проведи вправо — брифинг дня", "wake", "brief")
+                else Plan("nzt-wake", it, "☀️ Брифинг дня", "Открой, чтобы спланировать день", open = "brief")
+            }
+            next(n.review)?.let { out += Plan("nzt-review", it, "📝 Вечерний разбор", "Подведи итоги дня и выбери главную задачу на завтра", open = "review") }
+            n.bed.toTime()?.minusMinutes(n.windDown.toLong())?.hm()?.let { next(it) }?.let {
+                out += Plan("nzt-wind", it, "🌙 Пора сворачиваться", "Через ${n.windDown} мин сон в ${n.bed}. Убери экраны.", open = "nzt")
+            }
+            for (p in d.protocol) {
+                if (!p.notify || p.time == n.wake || p.time == n.review) continue
+                next(p.time)?.let { out += Plan("nzt-p-${p.id}", it, "${p.emoji} ${p.title}", "Протокол дня · ${p.time}", open = "nzt") }
+            }
+        }
         return out
     }
 
-    private fun pending(ctx: Context, key: String, title: String = "", text: String = "", create: Boolean = true, taskId: String? = null): PendingIntent? {
+    private fun pending(ctx: Context, key: String, title: String = "", text: String = "", create: Boolean = true, taskId: String? = null, open: String? = null): PendingIntent? {
         val i = Intent(ctx, AlarmReceiver::class.java).apply {
             action = ACTION
             data = Uri.parse("pomo://$key")
             putExtra("title", title)
             putExtra("text", text)
             if (taskId != null) putExtra("taskId", taskId)
+            if (open != null) putExtra("open", open)
         }
         val flags = PendingIntent.FLAG_IMMUTABLE or (if (create) PendingIntent.FLAG_UPDATE_CURRENT else PendingIntent.FLAG_NO_CREATE)
         return PendingIntent.getBroadcast(ctx, key.hashCode(), i, flags)
@@ -85,7 +106,7 @@ object Notifier {
             val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
             for (p in list) {
                 val ms = p.at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                val pi = pending(ctx, p.key, p.title, p.text, taskId = p.taskId) ?: continue
+                val pi = pending(ctx, p.key, p.title, p.text, taskId = p.taskId, open = p.open) ?: continue
                 if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
                 else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
             }
@@ -171,11 +192,12 @@ object Notifier {
         scheduleOne(ctx, "snooze-$taskId", System.currentTimeMillis() + minutes * 60_000L, title, text, taskId)
     }
 
-    fun show(ctx: Context, key: String, title: String, text: String) {
+    fun show(ctx: Context, key: String, title: String, text: String, openWhat: String? = null) {
         createChannel(ctx)
         val open = PendingIntent.getActivity(
-            ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_IMMUTABLE,
+            ctx, key.hashCode(), Intent(ctx, MainActivity::class.java).apply { if (openWhat != null) putExtra("open", openWhat) }
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)
@@ -198,8 +220,10 @@ class AlarmReceiver : BroadcastReceiver() {
         val text = intent.getStringExtra("text") ?: ""
         val taskId = intent.getStringExtra("taskId")
         val task = taskId?.let { id -> Store.d.tasks.firstOrNull { it.id == id } }
-        if (task != null && !task.done && Prefs.alarmMode.value) Notifier.showAlarm(context, task.id, title, text)
-        else Notifier.show(context, key, title, text)
+        val openWhat = intent.getStringExtra("open")
+        if (taskId == "wake") Notifier.showAlarm(context, "wake", title, text)
+        else if (task != null && !task.done && Prefs.alarmMode.value) Notifier.showAlarm(context, task.id, title, text)
+        else Notifier.show(context, key, title, text, openWhat)
         Notifier.rescheduleAll(context)
     }
 }

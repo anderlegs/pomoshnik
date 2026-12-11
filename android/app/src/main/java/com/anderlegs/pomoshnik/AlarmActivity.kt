@@ -109,7 +109,7 @@ class AlarmActivity : ComponentActivity() {
         Notifier.stopAlarm(this, taskId)
         val km = getSystemService(KeyguardManager::class.java)
         val open = {
-            startActivity(Intent(this, MainActivity::class.java).putExtra("focusTask", taskId)
+            startActivity(Intent(this, MainActivity::class.java).apply { if (taskId == "wake") putExtra("open", "brief") else putExtra("focusTask", taskId) }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             finish()
         }

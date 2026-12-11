@@ -110,7 +110,19 @@ data class AppData(
     val chat: List<ChatMessage> = emptyList(),
     val name: String = "",
     val currency: String = "сом",
+    // NZT
+    val nzt: NztSettings = NztSettings(),
+    val protocol: List<ProtocolItem> = emptyList(),
+    val days: Map<String, DayNote> = emptyMap(),
+    val focus: List<FocusSession> = emptyList(),
+    val sleep: Map<String, SleepLog> = emptyMap(),
+    val ideas: List<Idea> = emptyList(),
+    val wins: List<Win> = emptyList(),
+    val energy: Map<String, Map<String, Int>> = emptyMap(), // day -> hour -> 1..5
 ) {
+    fun day(k: String): DayNote = days[k] ?: DayNote()
+    fun focusMinutes(day: LocalDate): Int = focus.filter { it.day == day.toString() }.sumOf { it.minutes }
+
     fun goal(id: String?): Goal? = id?.let { g -> goals.firstOrNull { it.id == g } }
 
     fun tasksOn(day: LocalDate): List<TaskItem> {
@@ -156,4 +168,105 @@ object Palette {
     const val red = 0xFFF0605D
     const val yellow = 0xFFF7C948
     const val orange = 0xFFFF9500
+}
+
+// MARK: - NZT
+
+@Serializable
+data class NztSettings(
+    val enabled: Boolean = false,
+    val wake: String = "07:00",
+    val bed: String = "23:00",
+    val windDown: Int = 30,
+    val wakeAlarm: Boolean = true,
+    val briefing: Boolean = true,
+    val review: String = "21:30",
+    val dnd: Boolean = true,
+    val focusTarget: Int = 120,
+)
+
+@Serializable
+data class ProtocolItem(val id: String = newId(), val time: String, val title: String, val emoji: String = "✨", val notify: Boolean = true)
+
+@Serializable
+data class DayNote(
+    val mainTaskId: String? = null,
+    val protocolDone: List<String> = emptyList(),
+    val briefing: String = "",
+    val review: String = "",
+    val reviewDone: Boolean = false,
+)
+
+@Serializable
+data class FocusSession(val id: String = newId(), val day: String = todayKey(), val start: Long = System.currentTimeMillis(), val minutes: Int, val title: String = "")
+
+@Serializable
+data class SleepLog(val bed: String, val wake: String, val quality: Int = 3) {
+    fun hours(): Double {
+        val b = bed.toTime() ?: return 0.0
+        val w = wake.toTime() ?: return 0.0
+        var m = w.toSecondOfDay() / 60 - b.toSecondOfDay() / 60
+        if (m <= 0) m += 24 * 60
+        return m / 60.0
+    }
+}
+
+@Serializable
+data class Idea(val id: String = newId(), val text: String, val at: Long = System.currentTimeMillis())
+
+@Serializable
+data class Win(val id: String = newId(), val text: String, val day: String = todayKey())
+
+object Nzt {
+    val defaultProtocol = listOf(
+        ProtocolItem(time = "07:00", title = "Подъём без телефона", emoji = "☀️"),
+        ProtocolItem(time = "07:05", title = "Стакан воды", emoji = "💧"),
+        ProtocolItem(time = "07:15", title = "Зарядка 10 минут", emoji = "🤸"),
+        ProtocolItem(time = "07:40", title = "Брифинг и главная задача дня", emoji = "🎯"),
+        ProtocolItem(time = "09:00", title = "Фокус-блок №1 (90 мин)", emoji = "🧠"),
+        ProtocolItem(time = "13:00", title = "Обед и прогулка", emoji = "🚶"),
+        ProtocolItem(time = "15:00", title = "Фокус-блок №2", emoji = "🧠"),
+        ProtocolItem(time = "21:30", title = "Вечерний разбор", emoji = "📝"),
+        ProtocolItem(time = "22:30", title = "Без экранов, подготовка ко сну", emoji = "🌙"),
+    )
+
+    data class Clarity(val total: Int, val parts: List<Triple<String, Int, Int>>) // label, got, max
+
+    /** Индекс ясности 0–100 за день. */
+    fun clarity(d: AppData, day: LocalDate): Clarity {
+        val k = day.toString()
+        val tasks = d.tasksOn(day)
+        val note = d.day(k)
+        val parts = mutableListOf<Triple<String, Int, Int>>()
+        val tRatio = if (tasks.isEmpty()) 0.0 else tasks.count { it.done } / tasks.size.toDouble()
+        parts += Triple("Задачи", (tRatio * 25).toInt(), 25)
+        val main = note.mainTaskId?.let { id -> d.tasks.firstOrNull { it.id == id } }
+        parts += Triple("Главная задача", if (main?.done == true) 15 else 0, 15)
+        val fm = d.focusMinutes(day)
+        parts += Triple("Фокус", ((fm.toDouble() / d.nzt.focusTarget.coerceAtLeast(1)).coerceAtMost(1.0) * 20).toInt(), 20)
+        val pr = if (d.protocol.isEmpty()) 0.0 else note.protocolDone.count { id -> d.protocol.any { it.id == id } } / d.protocol.size.toDouble()
+        parts += Triple("Протокол", (pr * 15).toInt(), 15)
+        val daily = d.habits.filter { !it.weekly }
+        val hr = if (daily.isEmpty()) 0.0 else daily.count { it.isDone(day) } / daily.size.toDouble()
+        parts += Triple("Привычки", (hr * 10).toInt(), 10)
+        val sl = d.sleep[k]?.hours() ?: 0.0
+        parts += Triple("Сон", when { sl >= 7 -> 10; sl >= 6 -> 6; sl > 0 -> 3; else -> 0 }, 10)
+        val mood = d.moods[k]
+        parts += Triple("Настроение", when { mood == null -> 0; mood >= 4 -> 5; else -> 2 }, 5)
+        return Clarity(parts.sumOf { it.second }.coerceIn(0, 100), parts)
+    }
+
+    fun streak(d: AppData, min: Int = 60): Int {
+        var n = 0
+        var day = LocalDate.now().minusDays(1)
+        if (clarity(d, LocalDate.now()).total >= min) n++
+        while (clarity(d, day).total >= min) { n++; day = day.minusDays(1) }
+        return n
+    }
+
+    /** XP и уровень: 1 очко ясности = 1 XP, уровень каждые 500 XP. */
+    fun xp(d: AppData): Int {
+        val days = (d.days.keys + d.focus.map { it.day } + d.tasks.filter { it.done }.map { it.day }).toSet()
+        return days.sumOf { clarity(d, it.toDate()).total }
+    }
 }

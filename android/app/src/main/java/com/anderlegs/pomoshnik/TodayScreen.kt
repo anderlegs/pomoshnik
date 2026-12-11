@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.Circle
@@ -135,6 +136,7 @@ fun TodayScreen(openSettings: () -> Unit) {
             TodayHeader(day, onSelect = { dayKey = it.toString() }, onCalendar = { showCal = true },
                 onStats = { showStats = true }, onSettings = openSettings)
         }
+        if (d.nzt.enabled && day == LocalDate.now()) item { NztTodayCard(d) }
         item { Box(Modifier.padding(horizontal = 16.dp)) { SectionHeader("СОБЫТИЯ", eventsOpen) { eventsOpen = !eventsOpen } } }
         if (eventsOpen) {
             if (events.isEmpty()) item { Box(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) { EmptyCard("Нет событий со временем") } }
@@ -192,6 +194,7 @@ fun TodayHeader(selected: LocalDate, onSelect: (LocalDate) -> Unit, onCalendar: 
                     )
                     Text(selected.dayMonth(), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f))
                 }
+                IconButton(onClick = { UiState.nzt.value = "nzt" }) { Icon(Icons.Outlined.Bolt, "Режим NZT", tint = Color.White) }
                 IconButton(onClick = onCalendar) { Icon(Icons.Outlined.CalendarMonth, "Календарь", tint = Color.White) }
                 IconButton(onClick = onStats) { Icon(Icons.Outlined.BarChart, "Итоги", tint = Color.White) }
                 IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Настройки", tint = Color.White) }
@@ -319,6 +322,8 @@ fun TaskRow(t: TaskItem, d: AppData, onOpen: () -> Unit, onFocus: () -> Unit) {
         }
         DropdownMenu(menu, { menu = false }) {
             DropdownMenuItem(text = { Text("Фокус-таймер") }, onClick = { menu = false; onFocus() })
+            DropdownMenuItem(text = { Text("🎯 Главная задача дня") }, onClick = { menu = false; Store.setMainTask(t.id, t.day) })
+            DropdownMenuItem(text = { Text("Не могу начать · 5 мин") }, onClick = { menu = false; UiState.focusTask.value = t.id; UiState.focusMinutes.value = 5 })
             DropdownMenuItem(text = { Text(if (t.done) "Вернуть" else "Выполнено") }, onClick = { menu = false; Store.toggleTask(t.id) })
             DropdownMenuItem(text = { Text("Удалить", color = RedC) }, onClick = { menu = false; Store.deleteTask(t.id) })
         }
@@ -451,20 +456,30 @@ private fun EditorRow(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 // MARK: - Focus timer
 
 @Composable
-fun FocusView(task: TaskItem, onClose: () -> Unit) {
+fun FocusView(task: TaskItem, minutes: Int = 25, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val goal = Store.d.goal(task.goalId)
-    var total by remember { mutableIntStateOf(25 * 60) }
-    var left by remember { mutableIntStateOf(25 * 60) }
+    val isTask = Store.d.tasks.any { it.id == task.id }
+    var total by remember { mutableIntStateOf(minutes * 60) }
+    var left by remember { mutableIntStateOf(minutes * 60) }
     var running by remember { mutableStateOf(false) }
     var endAt by remember { mutableLongStateOf(0L) }
     var phase by remember { mutableStateOf(0.0) }
+    var runStart by remember { mutableLongStateOf(0L) }
+    var focused by remember { mutableLongStateOf(0L) }
+
+    fun log() {
+        if (runStart > 0) { focused += System.currentTimeMillis() - runStart; runStart = 0 }
+        val m = (focused / 60000).toInt()
+        if (m >= 1) Store.addFocus(m, task.title)
+        focused = 0
+    }
 
     LaunchedEffect(Unit) { while (true) { withFrameMillis { phase = it / 1000.0 } } }
     LaunchedEffect(running, endAt) {
         while (running) {
             left = ((endAt - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0)
-            if (left == 0) { running = false; Notifier.cancelOne(ctx, "focus") }
+            if (left == 0) { running = false; Notifier.cancelOne(ctx, "focus"); Dnd.off(ctx); log() }
             delay(250)
         }
     }
@@ -472,16 +487,22 @@ fun FocusView(task: TaskItem, onClose: () -> Unit) {
         if (left == 0) left = total
         endAt = System.currentTimeMillis() + left * 1000L
         running = true
+        runStart = System.currentTimeMillis()
+        Dnd.on(ctx)
         Notifier.scheduleOne(ctx, "focus", endAt, "⏰ Фокус завершён", task.title)
     }
-    fun pause() { running = false; Notifier.cancelOne(ctx, "focus") }
+    fun pause() {
+        if (running && runStart > 0) { focused += System.currentTimeMillis() - runStart; runStart = 0 }
+        running = false; Notifier.cancelOne(ctx, "focus"); Dnd.off(ctx)
+    }
+    fun close() { pause(); log(); onClose() }
     fun adjust(m: Int) {
         total = (total + m * 60).coerceAtLeast(60); left = (left + m * 60).coerceAtLeast(60)
-        if (running) start()
+        if (running) { pause(); start() }
     }
     val progress = 1f - left.toFloat() / total.coerceAtLeast(1)
 
-    Dialog(onDismissRequest = { pause(); onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = { close() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             Canvas(Modifier.fillMaxSize()) {
                 fun wave(ph: Double, amp: Float, level: Float, color: Color) {
@@ -501,10 +522,10 @@ fun FocusView(task: TaskItem, onClose: () -> Unit) {
             }
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f)).clickable { pause(); onClose() }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f)).clickable { close() }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Close, "Закрыть", tint = Color.White)
                     }
-                    Text("Фокус-таймер", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text(if (Dnd.active) "Фокус · не беспокоить" else "Фокус-таймер", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                     Spacer(Modifier.size(40.dp))
                 }
                 Spacer(Modifier.weight(1f))
@@ -526,12 +547,12 @@ fun FocusView(task: TaskItem, onClose: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 Row(
                     Modifier.padding(bottom = 30.dp).clip(RoundedCornerShape(50)).background(Color.White)
-                        .clickable { pause(); if (!task.done) Store.toggleTask(task.id); onClose() }.padding(horizontal = 26.dp, vertical = 15.dp),
+                        .clickable { pause(); if (isTask && !task.done) Store.toggleTask(task.id); close() }.padding(horizontal = 26.dp, vertical = 15.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Rounded.Check, null, tint = Color.Black)
                     Spacer(Modifier.width(6.dp))
-                    Text("Задача выполнена", color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (isTask) "Задача выполнена" else "Завершить блок", color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

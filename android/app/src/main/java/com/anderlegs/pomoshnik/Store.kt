@@ -126,6 +126,35 @@ object Store {
     fun addTx(t: Tx) = mutate { d -> d.copy(txs = d.txs + t) }
     fun deleteTx(id: String) = mutate { d -> d.copy(txs = d.txs.filter { it.id != id }) }
 
+    // NZT
+    fun setNzt(f: (NztSettings) -> NztSettings) = mutate { d ->
+        val n = f(d.nzt)
+        d.copy(nzt = n, protocol = if (n.enabled && d.protocol.isEmpty()) Nzt.defaultProtocol else d.protocol)
+    }
+    fun updDay(k: String = todayKey(), f: (DayNote) -> DayNote) = mutate { d -> d.copy(days = d.days + (k to f(d.day(k)))) }
+    fun setMainTask(id: String?, k: String = todayKey()) = updDay(k) { it.copy(mainTaskId = id) }
+    fun toggleProtocol(id: String, k: String = todayKey()) = updDay(k) {
+        it.copy(protocolDone = if (id in it.protocolDone) it.protocolDone - id else it.protocolDone + id)
+    }
+    fun upsertProtocol(p: ProtocolItem) = mutate { d ->
+        d.copy(protocol = (if (d.protocol.any { it.id == p.id }) d.protocol.map { if (it.id == p.id) p else it } else d.protocol + p).sortedBy { it.time })
+    }
+    fun deleteProtocol(id: String) = mutate { d -> d.copy(protocol = d.protocol.filter { it.id != id }) }
+    fun addFocus(minutes: Int, title: String) { if (minutes > 0) mutate { d -> d.copy(focus = d.focus + FocusSession(minutes = minutes, title = title)) } }
+    fun setSleep(k: String, s: SleepLog?) = mutate { d -> d.copy(sleep = if (s == null) d.sleep - k else d.sleep + (k to s)) }
+    fun addIdea(t: String) { if (t.isNotBlank()) mutate { d -> d.copy(ideas = listOf(Idea(text = t.trim())) + d.ideas) } }
+    fun deleteIdea(id: String) = mutate { d -> d.copy(ideas = d.ideas.filter { it.id != id }) }
+    fun addWin(t: String) { if (t.isNotBlank()) mutate { d -> d.copy(wins = listOf(Win(text = t.trim())) + d.wins) } }
+    fun deleteWin(id: String) = mutate { d -> d.copy(wins = d.wins.filter { it.id != id }) }
+    fun logEnergy(v: Int) = mutate { d ->
+        val k = todayKey(); val h = java.time.LocalTime.now().hour.toString()
+        d.copy(energy = d.energy + (k to ((d.energy[k] ?: emptyMap()) + (h to v))))
+    }
+    fun moveUndoneTo(from: java.time.LocalDate, to: java.time.LocalDate) = mutate { d ->
+        d.copy(tasks = d.tasks.map { if (!it.done && it.day == from.toString()) it.copy(day = to.toString()) else it })
+    }
+    fun moveTask(id: String, to: java.time.LocalDate) = mutate { d -> d.copy(tasks = d.tasks.map { if (it.id == id) it.copy(day = to.toString()) else it }) }
+
     // AI actions
     private fun JsonObject.s(k: String): String? = (this[k] as? JsonPrimitive)?.contentOrNull
 

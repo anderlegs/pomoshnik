@@ -81,6 +81,8 @@ class MainActivity : ComponentActivity() {
         val t = i?.getIntExtra("tab", -1) ?: -1
         if (t in 0..4) UiState.tab.intValue = t
         i?.getStringExtra("focusTask")?.let { UiState.tab.intValue = 1; UiState.focusTask.value = it }
+        i?.getStringExtra("open")?.let { UiState.tab.intValue = 1; UiState.nzt.value = it }
+        i?.removeExtra("open"); i?.removeExtra("focusTask")
     }
 
     override fun onResume() {
@@ -93,6 +95,11 @@ object UiState {
     val tab = mutableIntStateOf(1)
     val newTask = mutableStateOf<TaskItem?>(null)
     val focusTask = mutableStateOf<String?>(null)
+    /** "nzt" | "brief" | "review" — opens the NZT screen (optionally a section). */
+    val nzt = mutableStateOf<String?>(null)
+    /** Free focus block (no task): minutes. */
+    val focusBlock = mutableStateOf<Int?>(null)
+    val focusMinutes = mutableStateOf(25)
 }
 
 /** Chat state lives outside the screen so streaming continues when switching tabs. */
@@ -175,7 +182,9 @@ fun Root() {
         }
     }
     UiState.newTask.value?.let { t -> TaskEditor(t) { UiState.newTask.value = null } }
-    UiState.focusTask.value?.let { id -> Store.d.tasks.firstOrNull { it.id == id } }?.let { t -> FocusView(t) { UiState.focusTask.value = null } }
+    UiState.focusTask.value?.let { id -> Store.d.tasks.firstOrNull { it.id == id } }?.let { t -> FocusView(t, minutes = UiState.focusMinutes.value) { UiState.focusTask.value = null; UiState.focusMinutes.value = 25 } }
+    UiState.focusBlock.value?.let { m -> FocusView(TaskItem(id = "focus-block", title = if (m <= 5) "Просто начни — 5 минут" else "Глубокая работа"), minutes = m) { UiState.focusBlock.value = null } }
+    UiState.nzt.value?.let { NztScreen(it) { UiState.nzt.value = null } }
     if (showSettings) SettingsDialog(onDismiss = { showSettings = false }, onUpdate = { update = it })
     update?.let { UpdateDialog(it) { update = null } }
 }

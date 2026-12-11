@@ -173,6 +173,16 @@ object AI {
         }
     }.flowOn(Dispatchers.IO)
 
+    /** One-shot completion with the provider/model chosen on the AI tab. */
+    suspend fun complete(system: String, user: String): String {
+        val p = AIProvider.entries.firstOrNull { it.name == Prefs.str("ai_provider", AIProvider.pollinations.name) } ?: AIProvider.pollinations
+        if (p.needsKey && key(p).isEmpty()) throw AIException("Добавь ключ ${p.title} в настройках или выбери Pollinations на вкладке ИИ")
+        val m = Prefs.str("ai_model").ifEmpty { "openai-fast" }
+        val sb = StringBuilder()
+        stream(p, m, listOf("system" to system, "user" to user)).collect { sb.append(it) }
+        return sb.toString().replace(Regex("<think>[\\s\\S]*?</think>"), "").trim()
+    }
+
     fun systemPrompt(d: AppData): String {
         val now = LocalDateTime.now()
         val today = LocalDate.now()
