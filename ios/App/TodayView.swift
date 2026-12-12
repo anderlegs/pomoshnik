@@ -26,6 +26,9 @@ struct TodayView: View {
                             onSettings: { showSettings = true })
 
                 VStack(alignment: .leading, spacing: 10) {
+                    if store.data.nzt.enabled && selected.isSameDay(Date()) {
+                        NztTodayCard { store.openRequest = "nzt" }.padding(.top, 12)
+                    }
                     SectionHeader(title: "СОБЫТИЯ", open: $eventsOpen)
                     if eventsOpen {
                         if events.isEmpty { EmptyCard(text: "Нет событий со временем") }
@@ -235,6 +238,7 @@ struct MonthGrid: View {
 // MARK: - Header with landscape
 
 struct TodayHeader: View {
+    @EnvironmentObject var store: Store
     @Binding var selected: Date
     var onCalendar: () -> Void
     var onStats: () -> Void
@@ -276,6 +280,8 @@ struct TodayHeader: View {
                     }
                     Spacer()
                     HStack(spacing: 18) {
+                        Button { store.openRequest = "voice" } label: { Image(systemName: "mic") }
+                        Button { store.openRequest = "nzt" } label: { Image(systemName: "bolt") }
                         Button(action: onCalendar) {
                             Image(systemName: "calendar")
                         }
@@ -512,6 +518,8 @@ struct TaskRow: View {
         .onTapGesture(perform: onOpen)
         .contextMenu {
             Button { onFocus() } label: { Label("Фокус-таймер", systemImage: "timer") }
+            Button { store.setMainTask(task.id, day: task.day) } label: { Label("Главная задача дня", systemImage: "target") }
+            Button { store.openRequest = "task5:\(task.id.uuidString)" } label: { Label("Не могу начать · 5 мин", systemImage: "tortoise") }
             Button { store.toggle(task.id) } label: { Label(task.done ? "Вернуть" : "Выполнено", systemImage: "checkmark") }
             Button(role: .destructive) { store.deleteTask(task.id) } label: { Label("Удалить", systemImage: "trash") }
         }
@@ -674,10 +682,14 @@ struct FocusView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
     let task: TaskItem
+    var minutes: Int = 25
     @State private var total = 25 * 60
     @State private var left = 25 * 60
     @State private var running = false
     @State private var endDate: Date? = nil
+    @State private var runStart: Date? = nil
+    @State private var focused: TimeInterval = 0
+    @State private var didInit = false
     private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -700,7 +712,7 @@ struct FocusView: View {
 
             VStack(spacing: 18) {
                 HStack {
-                    Button { stop(); dismiss() } label: {
+                    Button { close() } label: {
                         Image(systemName: "xmark").font(.system(size: 16, weight: .bold))
                             .frame(width: 40, height: 40)
                             .background(Circle().fill(Color.white.opacity(0.15)))
@@ -741,11 +753,11 @@ struct FocusView: View {
                 Text("−5 / +5 минут").font(.caption).foregroundStyle(.white.opacity(0.6))
                 Spacer()
                 Button {
-                    stop()
-                    if !task.done { store.toggle(task.id) }
-                    dismiss()
+                    let isTask = store.data.tasks.contains { $0.id == task.id }
+                    if isTask && !task.done { store.toggle(task.id) }
+                    close()
                 } label: {
-                    Label("Задача выполнена", systemImage: "checkmark")
+                    Label(store.data.tasks.contains { $0.id == task.id } ? "Задача выполнена" : "Завершить блок", systemImage: "checkmark")
                         .font(.headline)
                         .foregroundStyle(.black)
                         .padding(.horizontal, 26).padding(.vertical, 15)
@@ -760,9 +772,15 @@ struct FocusView: View {
             guard running, let end = endDate else { return }
             left = max(0, Int(end.timeIntervalSinceNow.rounded()))
             if left == 0 {
-                running = false
+                pause()
+                log()
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             }
+        }
+        .onAppear {
+            guard !didInit else { return }
+            didInit = true
+            total = minutes * 60; left = minutes * 60
         }
         .preferredColorScheme(.dark)
     }
@@ -771,15 +789,25 @@ struct FocusView: View {
         if left == 0 { left = total }
         endDate = Date().addingTimeInterval(TimeInterval(left))
         running = true
+        runStart = Date()
         Notifier.focusEnd(after: left, title: task.title)
     }
-    private func pause() { running = false; endDate = nil; Notifier.cancelFocus() }
+    private func pause() {
+        if let s = runStart { focused += Date().timeIntervalSince(s); runStart = nil }
+        running = false; endDate = nil; Notifier.cancelFocus()
+    }
+    private func log() {
+        let m = Int(focused / 60)
+        if m >= 1 { store.addFocus(m, task.title) }
+        focused = 0
+    }
     private func stop() { pause() }
+    private func close() { pause(); log(); dismiss() }
     private func adjust(_ minutes: Int) {
         let delta = minutes * 60
         total = max(60, total + delta)
         left = max(60, left + delta)
-        if running { start() }
+        if running { pause(); start() }
     }
 }
 

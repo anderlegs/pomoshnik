@@ -102,11 +102,32 @@ struct TodayWidgetView: View {
     @Environment(\.widgetFamily) var family
     let entry: DayEntry
 
-    var tasks: [TaskItem] { entry.data.tasks(on: entry.date) }
-    var doneCount: Int { tasks.filter(\.done).count }
+    var main: TaskItem? { entry.data.mainTask(entry.date) }
+    var allTasks: [TaskItem] { entry.data.tasks(on: entry.date) }
+    var tasks: [TaskItem] { allTasks.filter { $0.id != main?.id } }
+
+    @ViewBuilder var mainRow: some View {
+        if let m = main {
+            Button(intent: ToggleTaskIntent(taskID: m.id.uuidString)) {
+                HStack(spacing: 6) {
+                    Image(systemName: m.done ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(m.done ? Palette.accent : Color.secondary)
+                    Text("🎯 " + m.title)
+                        .font(.system(size: 13, weight: .bold)).lineLimit(2)
+                        .strikethrough(m.done)
+                        .foregroundStyle(m.done ? Color.secondary : Color.primary)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 8).padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Palette.accent.opacity(0.16)))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+    var doneCount: Int { allTasks.filter(\.done).count }
     var habits: [Habit] { entry.data.habits.filter { !$0.weekly } + entry.data.habits.filter { $0.weekly } }
     var habitsDone: Int { entry.data.habits.filter { $0.isDone() }.count }
-    var totalAll: Int { tasks.count + entry.data.habits.count }
+    var totalAll: Int { allTasks.count + entry.data.habits.count }
     var doneAll: Int { doneCount + habitsDone }
 
     var header: some View {
@@ -145,7 +166,7 @@ struct TodayWidgetView: View {
             .widgetAccentable()
 
         case .accessoryRectangular:
-            let open = tasks.filter { !$0.done }
+            let open = allTasks.filter { !$0.done }
             VStack(alignment: .leading, spacing: 1) {
                 if open.isEmpty {
                     Text("Всё сделано ✓").font(.headline)
@@ -166,16 +187,17 @@ struct TodayWidgetView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
         case .accessoryInline:
-            let next = tasks.first { !$0.done }
-            Text("✓ \(doneCount)/\(tasks.count) · \(next?.title ?? "всё сделано")")
+            let next = (main.flatMap { $0.done ? nil : $0 }) ?? allTasks.first { !$0.done }
+            Text("✓ \(doneCount)/\(allTasks.count) · \(next?.title ?? "всё сделано")")
 
         case .systemSmall:
             VStack(alignment: .leading, spacing: 6) {
                 header
-                if tasks.isEmpty && habits.isEmpty { Spacer(); Text("Нет задач 🎉").font(.footnote).foregroundStyle(Color.secondary); Spacer() }
-                ForEach(tasks.prefix(4)) { t in WTaskRow(task: t, data: entry.data, compact: true) }
-                if tasks.count < 4 {
-                    ForEach(habits.prefix(4 - tasks.count)) { h in WHabitRow(habit: h) }
+                mainRow
+                if tasks.isEmpty && habits.isEmpty && main == nil { Spacer(); Text("Нет задач 🎉").font(.footnote).foregroundStyle(Color.secondary); Spacer() }
+                ForEach(tasks.prefix(main == nil ? 4 : 3)) { t in WTaskRow(task: t, data: entry.data, compact: true) }
+                if tasks.count < (main == nil ? 4 : 3) {
+                    ForEach(habits.prefix((main == nil ? 4 : 3) - tasks.count)) { h in WHabitRow(habit: h) }
                 }
                 Spacer(minLength: 0)
             }
@@ -183,6 +205,7 @@ struct TodayWidgetView: View {
         case .systemLarge:
             VStack(alignment: .leading, spacing: 8) {
                 header
+                mainRow
                 Text("ЗАДАЧИ").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.secondary)
                 if tasks.isEmpty { Text("Нет задач на сегодня").font(.footnote).foregroundStyle(Color.secondary) }
                 ForEach(tasks.prefix(7)) { t in WTaskRow(task: t, data: entry.data) }
@@ -196,15 +219,16 @@ struct TodayWidgetView: View {
         default:
             VStack(alignment: .leading, spacing: 7) {
                 header
+                mainRow
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
                         if tasks.isEmpty { Text("Нет задач").font(.footnote).foregroundStyle(Color.secondary) }
-                        ForEach(tasks.prefix(5)) { t in WTaskRow(task: t, data: entry.data, compact: true) }
+                        ForEach(tasks.prefix(main == nil ? 5 : 3)) { t in WTaskRow(task: t, data: entry.data, compact: true) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .leading, spacing: 6) {
                         if habits.isEmpty { Text("Нет привычек").font(.footnote).foregroundStyle(Color.secondary) }
-                        ForEach(habits.prefix(5)) { h in WHabitRow(habit: h) }
+                        ForEach(habits.prefix(main == nil ? 5 : 3)) { h in WHabitRow(habit: h) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

@@ -446,8 +446,11 @@ struct AIView: View {
         }
     }
 
-    private func systemPrompt() -> String {
-        let d = store.data
+    private func systemPrompt() -> String { AI.systemPrompt(store.data) }
+}
+
+extension AI {
+    static func systemPrompt(_ d: AppData) -> String {
         let now = Date()
         let f = DateFormatter()
         f.locale = Locale(identifier: "ru_RU")
@@ -482,6 +485,18 @@ struct AIView: View {
         Категории расходов: \(MoneyCats.expense.joined(separator: ", ")). Категории доходов: \(MoneyCats.income.joined(separator: ", ")).
         Пользователь сам нажмёт кнопку, чтобы подтвердить. Даты считай от текущей даты.
         """
+    }
+
+    /// One-shot completion with the provider/model chosen on the AI tab.
+    static func complete(system: String, user: String) async throws -> String {
+        let p = AIProvider(rawValue: Shared.defaults.string(forKey: "ai_provider") ?? "") ?? .pollinations
+        if p.needsKey && key(p).isEmpty { throw AIError(message: "Добавь ключ \(p.title) в настройках или выбери Pollinations на вкладке ИИ") }
+        let saved = Shared.defaults.string(forKey: "ai_model") ?? ""
+        let m = saved.isEmpty ? "openai-fast" : saved
+        var out = ""
+        for try await chunk in stream(p, model: m, messages: [["role": "system", "content": system], ["role": "user", "content": user]]) { out += chunk }
+        return out.replacingOccurrences(of: "<think>[\\s\\S]*?</think>", with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -547,10 +562,37 @@ struct SettingsView: View {
     @State private var bgCount = Backgrounds.files().count
     @State private var bgLoading = false
     @AppStorage("accent_index", store: Shared.defaults) private var accentIndex = 0
+    @AppStorage("theme_mode", store: Shared.defaults) private var themeMode = 0
+    @AppStorage("alarm_mode", store: Shared.defaults) private var alarmMode = true
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("Тема", selection: $themeMode) {
+                        Text("Авто").tag(0); Text("Светлая").tag(1); Text("Тёмная").tag(2); Text("NZT").tag(3)
+                    }
+                    .pickerStyle(.segmented)
+                } header: { Text("Тема") } footer: { Text("NZT — тёмно-синяя тема с неоновым голубым.") }
+                VoiceSettingsSection()
+                Section {
+                    Toggle("Будильник для задач", isOn: $alarmMode)
+                        .onChange(of: alarmMode) { _, on in
+                            if on { Task { _ = await Alarms.requestAuth() } }
+                            for t in store.data.tasks where t.remind && !t.done { on ? Alarms.schedule(t) : Alarms.cancel(t.id) }
+                        }
+                    Button("Проверить будильник") { Alarms.test() }
+                } header: { Text("Будильник задач") } footer: {
+                    Text(Alarms.available
+                         ? "Задача со временем и «Напомнить» звонит как настоящий будильник iPhone — даже в беззвучном режиме. «Начать» открывает фокус-таймер, «Отложить» — на 10 минут."
+                         : "На этой версии iOS будильник приходит уведомлением: нажми на него — откроется экран будильника со свайпом «Начать». Системный будильник доступен с iOS 26.")
+                }
+                Section {
+                    Text("Скажи «Привет, Siri, команда Помощник» — и говори: «добавь задачу позвонить маме завтра в 10», «потратил 500 на еду», «идея …», «что у меня сегодня».")
+                        .font(.footnote)
+                    Text("Без рук на кнопке: Настройки → Кнопка действия → Быстрая команда → «Команда Помощнику». Ещё есть кнопка 🎙 на экране «Сегодня».")
+                        .font(.footnote).foregroundStyle(Color.secondary)
+                } header: { Text("Голосовые команды") }
                 Section("Профиль") {
                     TextField("Как тебя зовут", text: Binding(get: { store.data.name }, set: { v in store.mutate { $0.name = v } }))
                     Picker("Валюта", selection: Binding(get: { store.data.currency }, set: { v in store.mutate { $0.currency = v } })) {

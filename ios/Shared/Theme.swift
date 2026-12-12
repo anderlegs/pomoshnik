@@ -17,13 +17,18 @@ enum Palette {
     static var accentIndex: Int {
         min(max(Shared.defaults.integer(forKey: "accent_index"), 0), accentOptions.count - 1)
     }
-    static var accent: Color { Color(hex: accentOptions[accentIndex].hex) }
+    /// 0 auto, 1 light, 2 dark, 3 NZT (dark navy + neon).
+    static var themeMode: Int { Shared.defaults.integer(forKey: "theme_mode") }
+    static var isNzt: Bool { themeMode == 3 }
+    static var accentHex: UInt32 { isNzt ? 0x00E5FF : accentOptions[accentIndex].hex }
+    static var accent: Color { Color(hex: accentHex) }
     static let green = Color(hex: 0x5FCF5A)
     static let red = Color(hex: 0xF0605D)
     static let yellow = Color(hex: 0xF7C948)
     static let goals: [Color] = [0x1EB8F5, 0xF9D45C, 0x66D35E, 0xDE9BE6, 0xF66BA8, 0xA9B6BE, 0x4F6573, 0xFF8A4C]
         .map { Color(hex: $0) }
     static func goal(_ i: Int) -> Color { goals[((i % goals.count) + goals.count) % goals.count] }
-    static let card = Color(UIColor.secondarySystemGroupedBackground)
-    static let bg = Color(UIColor.systemGroupedBackground)
+    static var card: Color { isNzt ? Color(hex: 0x0B1424) : Color(UIColor.secondarySystemGroupedBackground) }
+    static var bg: Color { isNzt ? Color(hex: 0x03060D) : Color(UIColor.systemGroupedBackground) }
+    static let orange = Color(hex: 0xFF9500)
 }

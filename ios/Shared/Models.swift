@@ -141,6 +141,15 @@ struct AppData: Codable {
     var chat: [ChatMessage] = []
     var name: String = ""
     var currency: String = "сом"
+    // NZT
+    var nzt = NztSettings()
+    var protocolItems: [ProtocolItem] = []
+    var days: [String: DayNote] = [:]
+    var focus: [FocusSession] = []
+    var sleep: [String: SleepLog] = [:]
+    var ideas: [Idea] = []
+    var wins: [Win] = []
+    var energy: [String: [String: Int]] = [:]
 
     init() {}
 
@@ -154,6 +163,21 @@ struct AppData: Codable {
         chat = (try? c.decode([ChatMessage].self, forKey: .chat)) ?? []
         name = (try? c.decode(String.self, forKey: .name)) ?? ""
         currency = (try? c.decode(String.self, forKey: .currency)) ?? "сом"
+        nzt = (try? c.decode(NztSettings.self, forKey: .nzt)) ?? NztSettings()
+        protocolItems = (try? c.decode([ProtocolItem].self, forKey: .protocolItems)) ?? []
+        days = (try? c.decode([String: DayNote].self, forKey: .days)) ?? [:]
+        focus = (try? c.decode([FocusSession].self, forKey: .focus)) ?? []
+        sleep = (try? c.decode([String: SleepLog].self, forKey: .sleep)) ?? [:]
+        ideas = (try? c.decode([Idea].self, forKey: .ideas)) ?? []
+        wins = (try? c.decode([Win].self, forKey: .wins)) ?? []
+        energy = (try? c.decode([String: [String: Int]].self, forKey: .energy)) ?? [:]
+    }
+
+    func day(_ k: String) -> DayNote { days[k] ?? DayNote() }
+    func focusMinutes(_ day: Date) -> Int { focus.filter { $0.day == day.dayKey }.reduce(0) { $0 + $1.minutes } }
+    func mainTask(_ day: Date = Date()) -> TaskItem? {
+        guard let id = days[day.dayKey]?.mainTaskId else { return nil }
+        return tasks.first { $0.id == id }
     }
 
     func goal(_ id: UUID?) -> Goal? {
@@ -179,6 +203,128 @@ struct AppData: Codable {
         let inc = list.filter { $0.income }.reduce(0) { $0 + $1.amount }
         let out = list.filter { !$0.income }.reduce(0) { $0 + $1.amount }
         return (inc, out)
+    }
+}
+
+// MARK: - NZT
+
+struct NztSettings: Codable, Hashable {
+    var enabled = false
+    var wake = "07:00"
+    var bed = "23:00"
+    var windDown = 30
+    var wakeAlarm = true
+    var review = "21:30"
+    var focusTarget = 120
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = (try? c.decode(Bool.self, forKey: .enabled)) ?? false
+        wake = (try? c.decode(String.self, forKey: .wake)) ?? "07:00"
+        bed = (try? c.decode(String.self, forKey: .bed)) ?? "23:00"
+        windDown = (try? c.decode(Int.self, forKey: .windDown)) ?? 30
+        wakeAlarm = (try? c.decode(Bool.self, forKey: .wakeAlarm)) ?? true
+        review = (try? c.decode(String.self, forKey: .review)) ?? "21:30"
+        focusTarget = (try? c.decode(Int.self, forKey: .focusTarget)) ?? 120
+    }
+}
+
+struct ProtocolItem: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var time: String
+    var title: String
+    var emoji: String = "✨"
+    var notify = true
+}
+
+struct DayNote: Codable, Hashable {
+    var mainTaskId: UUID? = nil
+    var protocolDone: [UUID] = []
+    var briefing: String = ""
+    var review: String = ""
+}
+
+struct FocusSession: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var day: String = Date().dayKey
+    var minutes: Int
+    var title: String = ""
+}
+
+struct SleepLog: Codable, Hashable {
+    var bed: String
+    var wake: String
+    var quality = 3
+    var hours: Double {
+        func mins(_ s: String) -> Int? {
+            let p = s.split(separator: ":").compactMap { Int($0) }
+            return p.count == 2 ? p[0] * 60 + p[1] : nil
+        }
+        guard let b = mins(bed), let w = mins(wake) else { return 0 }
+        var m = w - b
+        if m <= 0 { m += 24 * 60 }
+        return Double(m) / 60
+    }
+}
+
+struct Idea: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var text: String
+    var at = Date()
+}
+
+struct Win: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var text: String
+    var day: String = Date().dayKey
+}
+
+enum Nzt {
+    static func defaultProtocol() -> [ProtocolItem] {
+        [("07:00", "Подъём без телефона", "☀️"), ("07:05", "Стакан воды", "💧"), ("07:15", "Зарядка 10 минут", "🤸"),
+         ("07:40", "Брифинг и главная задача дня", "🎯"), ("09:00", "Фокус-блок №1 (90 мин)", "🧠"), ("13:00", "Обед и прогулка", "🚶"),
+         ("15:00", "Фокус-блок №2", "🧠"), ("21:30", "Вечерний разбор", "📝"), ("22:30", "Без экранов, подготовка ко сну", "🌙")]
+            .map { ProtocolItem(time: $0.0, title: $0.1, emoji: $0.2) }
+    }
+
+    struct Part { let label: String; let got: Int; let max: Int }
+
+    static func clarity(_ d: AppData, _ day: Date) -> (total: Int, parts: [Part]) {
+        let k = day.dayKey
+        let tasks = d.tasks(on: day)
+        let note = d.day(k)
+        var parts: [Part] = []
+        let tr = tasks.isEmpty ? 0 : Double(tasks.filter(\.done).count) / Double(tasks.count)
+        parts.append(Part(label: "Задачи", got: Int(tr * 25), max: 25))
+        let main = note.mainTaskId.flatMap { id in d.tasks.first { $0.id == id } }
+        parts.append(Part(label: "Главная задача", got: main?.done == true ? 15 : 0, max: 15))
+        let fm = Double(d.focusMinutes(day)) / Double(max(d.nzt.focusTarget, 1))
+        parts.append(Part(label: "Фокус", got: Int(min(fm, 1) * 20), max: 20))
+        let pr = d.protocolItems.isEmpty ? 0 : Double(note.protocolDone.filter { id in d.protocolItems.contains { $0.id == id } }.count) / Double(d.protocolItems.count)
+        parts.append(Part(label: "Протокол", got: Int(pr * 15), max: 15))
+        let daily = d.habits.filter { !$0.weekly }
+        let hr = daily.isEmpty ? 0 : Double(daily.filter { $0.isDone(on: day) }.count) / Double(daily.count)
+        parts.append(Part(label: "Привычки", got: Int(hr * 10), max: 10))
+        let sl = d.sleep[k]?.hours ?? 0
+        parts.append(Part(label: "Сон", got: sl >= 7 ? 10 : sl >= 6 ? 6 : sl > 0 ? 3 : 0, max: 10))
+        let mood = d.moods[k]
+        parts.append(Part(label: "Настроение", got: mood == nil ? 0 : (mood! >= 4 ? 5 : 2), max: 5))
+        return (min(100, parts.reduce(0) { $0 + $1.got }), parts)
+    }
+
+    static func streak(_ d: AppData, min: Int = 60) -> Int {
+        var n = clarity(d, Date()).total >= min ? 1 : 0
+        var day = Date().adding(days: -1)
+        while clarity(d, day).total >= min { n += 1; day = day.adding(days: -1) }
+        return n
+    }
+
+    static func xp(_ d: AppData) -> Int {
+        var keys = Set(d.days.keys)
+        d.focus.forEach { keys.insert($0.day) }
+        d.tasks.filter(\.done).forEach { keys.insert($0.day.dayKey) }
+        return keys.compactMap { DF.key.date(from: $0) }.reduce(0) { $0 + clarity(d, $1).total }
     }
 }
 

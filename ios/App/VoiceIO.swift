@@ -18,6 +18,7 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     override init() {
         super.init()
         synth.delegate = self
+        Speaker.shared.$speaking.assign(to: &$speaking)
     }
 
     private func authorize() async -> Bool {
@@ -97,26 +98,9 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
     }
 
-    func speak(_ text: String) {
-        var clean = text.replacingOccurrences(of: "```[\\s\\S]*?```", with: "", options: .regularExpression)
-        clean = clean.replacingOccurrences(of: "[*#`_>|]", with: "", options: .regularExpression)
-        clean = clean.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty else { return }
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-        try? session.setActive(true)
-        let u = AVSpeechUtterance(string: clean)
-        u.voice = AVSpeechSynthesisVoice(language: "ru-RU")
-        u.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
-        synth.stopSpeaking(at: .immediate)
-        synth.speak(u)
-        speaking = true
-    }
+    func speak(_ text: String) { Speaker.shared.speak(text) }
 
-    func stopSpeaking() {
-        synth.stopSpeaking(at: .immediate)
-        speaking = false
-    }
+    func stopSpeaking() { Speaker.shared.stop() }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor in self.speaking = false }

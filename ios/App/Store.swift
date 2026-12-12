@@ -6,6 +6,8 @@ import UserNotifications
 final class Store: ObservableObject {
     @Published var data: AppData
     @Published var askAI: String? = nil
+    /// Navigation requests: "nzt", "brief", "review", "focus:N", "task:ID", "task5:ID", "alarm:ID", "voice".
+    @Published var openRequest: String? = nil
 
     init() { data = Shared.load() }
 
@@ -27,6 +29,7 @@ final class Store: ObservableObject {
             if let i = d.tasks.firstIndex(where: { $0.id == t.id }) { d.tasks[i] = t } else { d.tasks.append(t) }
         }
         Notifier.schedule(t)
+        Alarms.schedule(t)
     }
 
     func toggle(_ id: UUID) {
@@ -36,7 +39,7 @@ final class Store: ObservableObject {
                 d.tasks[i].doneAt = d.tasks[i].done ? Date() : nil
             }
         }
-        if let t = data.tasks.first(where: { $0.id == id }) { Notifier.schedule(t) }
+        if let t = data.tasks.first(where: { $0.id == id }) { Notifier.schedule(t); Alarms.schedule(t) }
     }
 
     func toggleStar(_ id: UUID) {
@@ -57,6 +60,61 @@ final class Store: ObservableObject {
     func deleteTask(_ id: UUID) {
         mutate { d in d.tasks.removeAll { $0.id == id } }
         Notifier.cancel(id)
+        Alarms.cancel(id)
+    }
+
+    // MARK: NZT
+    func setNzt(_ f: (inout NztSettings) -> Void) {
+        mutate { d in
+            f(&d.nzt)
+            if d.nzt.enabled && d.protocolItems.isEmpty { d.protocolItems = Nzt.defaultProtocol() }
+        }
+        Notifier.scheduleNzt(data)
+        Alarms.scheduleWake(data.nzt)
+    }
+    func updDay(_ k: String = Date().dayKey, _ f: (inout DayNote) -> Void) {
+        mutate { d in var n = d.day(k); f(&n); d.days[k] = n }
+    }
+    func setMainTask(_ id: UUID?, day: Date = Date()) { updDay(day.dayKey) { $0.mainTaskId = id } }
+    func toggleProtocol(_ id: UUID) {
+        updDay { n in if n.protocolDone.contains(id) { n.protocolDone.removeAll { $0 == id } } else { n.protocolDone.append(id) } }
+    }
+    func upsertProtocol(_ p: ProtocolItem) {
+        mutate { d in
+            if let i = d.protocolItems.firstIndex(where: { $0.id == p.id }) { d.protocolItems[i] = p } else { d.protocolItems.append(p) }
+            d.protocolItems.sort { $0.time < $1.time }
+        }
+        Notifier.scheduleNzt(data)
+    }
+    func deleteProtocol(_ id: UUID) { mutate { d in d.protocolItems.removeAll { $0.id == id } }; Notifier.scheduleNzt(data) }
+    func addFocus(_ minutes: Int, _ title: String) { if minutes > 0 { mutate { $0.focus.append(FocusSession(minutes: minutes, title: title)) } } }
+    func setSleep(_ k: String, _ s: SleepLog?) { mutate { $0.sleep[k] = s } }
+    func addIdea(_ t: String) {
+        let v = t.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !v.isEmpty { mutate { $0.ideas.insert(Idea(text: v), at: 0) } }
+    }
+    func deleteIdea(_ id: UUID) { mutate { $0.ideas.removeAll { $0.id == id } } }
+    func addWin(_ t: String) {
+        let v = t.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !v.isEmpty { mutate { $0.wins.insert(Win(text: v), at: 0) } }
+    }
+    func deleteWin(_ id: UUID) { mutate { $0.wins.removeAll { $0.id == id } } }
+    func logEnergy(_ v: Int) {
+        let k = Date().dayKey, h = String(Cal.ru.component(.hour, from: Date()))
+        mutate { d in var m = d.energy[k] ?? [:]; m[h] = v; d.energy[k] = m }
+    }
+    func moveTask(_ id: UUID, to day: Date) {
+        mutate { d in if let i = d.tasks.firstIndex(where: { $0.id == id }) {
+            d.tasks[i].day = day.startOfDay
+            if let t = d.tasks[i].time {
+                let c = Cal.ru.dateComponents([.hour, .minute], from: t)
+                d.tasks[i].time = Cal.ru.date(bySettingHour: c.hour ?? 9, minute: c.minute ?? 0, second: 0, of: day)
+            }
+        } }
+        if let t = data.tasks.first(where: { $0.id == id }) { Notifier.schedule(t); Alarms.schedule(t) }
+    }
+    func moveUndone(from: Date, to: Date) {
+        for t in data.tasks(on: from) where !t.done { moveTask(t.id, to: to) }
     }
 
     // MARK: Goals
@@ -145,7 +203,24 @@ final class Store: ObservableObject {
 
 enum Notifier {
     static func requestAuth() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        let c = UNUserNotificationCenter.current()
+        c.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        let snooze = UNNotificationAction(identifier: "SNOOZE", title: "Отложить на 10 мин")
+        let start = UNNotificationAction(identifier: "START", title: "Начать", options: [.foreground])
+        c.setNotificationCategories([UNNotificationCategory(identifier: "TASK", actions: [start, snooze], intentIdentifiers: [])])
+    }
+
+    static func snooze(_ id: UUID, minutes: Int = 10) {
+        let d = Shared.load()
+        guard let t = d.tasks.first(where: { $0.id == id }) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "⏰ \(t.title)"
+        content.body = "Отложено на \(minutes) мин"
+        content.sound = .default
+        content.categoryIdentifier = "TASK"
+        content.userInfo = ["task": id.uuidString]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "snooze-\(id.uuidString)", content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(minutes * 60), repeats: false)))
     }
 
     static func schedule(_ t: TaskItem) {
@@ -156,6 +231,8 @@ enum Notifier {
         content.title = t.title
         content.body = t.note.isEmpty ? "Напоминание · \(time.timeString)" : t.note
         content.sound = .default
+        content.categoryIdentifier = "TASK"
+        content.userInfo = ["task": t.id.uuidString]
         let comps = Cal.ru.dateComponents([.year, .month, .day, .hour, .minute], from: time)
         c.add(UNNotificationRequest(identifier: t.id.uuidString, content: content,
                                     trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
@@ -197,6 +274,42 @@ enum Notifier {
         content.sound = .default
         c.add(UNNotificationRequest(identifier: "focus", content: content,
                                     trigger: UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(seconds), repeats: false)))
+    }
+
+    static func hm(_ s: String) -> (Int, Int)? {
+        let p = s.split(separator: ":").compactMap { Int($0) }
+        return p.count == 2 ? (p[0], p[1]) : nil
+    }
+
+    /// Daily NZT reminders: protocol items, briefing, review, wind-down.
+    static func scheduleNzt(_ d: AppData) {
+        let c = UNUserNotificationCenter.current()
+        c.getPendingNotificationRequests { reqs in
+            c.removePendingNotificationRequests(withIdentifiers: reqs.map(\.identifier).filter { $0.hasPrefix("nzt-") })
+            guard d.nzt.enabled else { return }
+            func add(_ id: String, _ time: String, _ title: String, _ body: String, open: String) {
+                guard let (h, m) = hm(time) else { return }
+                let content = UNMutableNotificationContent()
+                content.title = title
+                content.body = body
+                content.sound = .default
+                content.userInfo = ["open": open]
+                c.add(UNNotificationRequest(identifier: id, content: content,
+                                            trigger: UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: h, minute: m), repeats: true)))
+            }
+            if !d.nzt.wakeAlarm || !Alarms.available {
+                add("nzt-wake", d.nzt.wake, "☀️ Брифинг дня", "Открой, чтобы спланировать день", open: "brief")
+            }
+            add("nzt-review", d.nzt.review, "📝 Вечерний разбор", "Подведи итоги дня и выбери главную задачу на завтра", open: "review")
+            if let (h, m) = hm(d.nzt.bed) {
+                let total = ((h * 60 + m - d.nzt.windDown) % 1440 + 1440) % 1440
+                add("nzt-wind", String(format: "%02d:%02d", total / 60, total % 60), "🌙 Пора сворачиваться",
+                    "Через \(d.nzt.windDown) мин сон в \(d.nzt.bed). Убери экраны.", open: "nzt")
+            }
+            for p in d.protocolItems where p.notify && p.time != d.nzt.wake && p.time != d.nzt.review {
+                add("nzt-p-\(p.id.uuidString)", p.time, "\(p.emoji) \(p.title)", "Протокол дня · \(p.time)", open: "nzt")
+            }
+        }
     }
 
     static func cancelFocus() {

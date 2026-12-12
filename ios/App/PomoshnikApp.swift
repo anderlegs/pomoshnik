@@ -13,7 +13,34 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .sound, .list])
     }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let info = response.notification.request.content.userInfo
+        var req: String? = nil
+        if let task = info["task"] as? String, let id = UUID(uuidString: task) {
+            switch response.actionIdentifier {
+            case "SNOOZE": Notifier.snooze(id)
+            case "START": req = "task:\(task)"
+            default: req = Alarms.enabled ? "alarm:\(task)" : nil
+            }
+        } else if info["alarmTest"] != nil {
+            req = response.actionIdentifier == "SNOOZE" ? nil : "alarm:test"
+        } else if let open = info["open"] as? String {
+            req = open
+        }
+        if let req {
+            Shared.defaults.set(req, forKey: "pending_open")
+            NotificationCenter.default.post(name: .pendingOpen, object: nil)
+        }
+        completionHandler()
+    }
 }
+
+extension Notification.Name { static let pendingOpen = Notification.Name("pendingOpen") }
+
+struct FocusTarget: Identifiable { let id = UUID(); let task: TaskItem; let minutes: Int }
+struct NavID: Identifiable { let id: String }
 
 @main
 struct PomoshnikApp: App {
@@ -42,7 +69,45 @@ struct RootView: View {
     @State private var tab: Tab = .today
     @State private var newTask: TaskItem? = nil
     @State private var keyboardShown = false
+    @State private var nzt: NavID? = nil
+    @State private var focus: FocusTarget? = nil
+    @State private var alarm: NavID? = nil
+    @State private var voiceCmd = false
     @AppStorage("accent_index", store: Shared.defaults) private var accentIndex = 0
+    @AppStorage("theme_mode", store: Shared.defaults) private var themeMode = 0
+
+    private func handle(_ r: String) {
+        store.openRequest = nil
+        let wasOpen = nzt != nil || voiceCmd
+        nzt = nil; voiceCmd = false
+        let act: () -> Void = {
+            if ["nzt", "brief", "review"].contains(r) { tab = .today; nzt = NavID(id: r); return }
+            if r == "voice" { voiceCmd = true; return }
+            if r.hasPrefix("focus:") {
+                let m = Int(r.dropFirst(6)) ?? 25
+                focus = FocusTarget(task: TaskItem(title: m <= 5 ? "Просто начни — 5 минут" : "Глубокая работа"), minutes: m)
+                return
+            }
+            if r.hasPrefix("alarm:") {
+                alarm = NavID(id: String(r.dropFirst(6)))
+                return
+            }
+            let five = r.hasPrefix("task5:")
+            let idStr = r.components(separatedBy: ":").last ?? ""
+            if let id = UUID(uuidString: idStr), let t = store.data.tasks.first(where: { $0.id == id }) {
+                focus = FocusTarget(task: t, minutes: five ? 5 : 25)
+            }
+        }
+        if wasOpen { DispatchQueue.main.asyncAfter(deadline: .now() + 0.55, execute: act) } else { act() }
+    }
+
+    private func consumePending() {
+        if let r = Shared.defaults.string(forKey: "pending_open") {
+            Shared.defaults.removeObject(forKey: "pending_open")
+            store.reload()
+            handle(r)
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -69,9 +134,26 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             withAnimation(.easeOut(duration: 0.2)) { keyboardShown = false }
         }
-        .tint(Color(hex: Palette.accentOptions[min(max(accentIndex, 0), Palette.accentOptions.count - 1)].hex))
+        .tint(themeMode == 3 ? Color(hex: 0x00E5FF) : Color(hex: Palette.accentOptions[min(max(accentIndex, 0), Palette.accentOptions.count - 1)].hex))
+        .preferredColorScheme(themeMode == 1 ? .light : themeMode >= 2 ? .dark : nil)
+        .id("theme-\(themeMode)-\(accentIndex)")
         .sheet(item: $newTask) { t in TaskEditor(task: t, isNew: true) }
-        .onChange(of: phase) { _, p in if p == .active { store.reload() } }
+        .sheet(item: $nzt) { n in NztView(section: n.id) }
+        .sheet(isPresented: $voiceCmd) { VoiceCommandSheet() }
+        .fullScreenCover(item: $focus) { f in FocusView(task: f.task, minutes: f.minutes) }
+        .fullScreenCover(item: $alarm) { a in
+            AlarmScreen(taskID: UUID(uuidString: a.id)) { id in
+                if let id { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { store.openRequest = "task:\(id.uuidString)" } }
+            }
+        }
+        .onChange(of: phase) { _, p in if p == .active { store.reload(); consumePending() } }
+        .onChange(of: store.openRequest) { _, r in if let r { handle(r) } }
+        .onReceive(NotificationCenter.default.publisher(for: .pendingOpen)) { _ in consumePending() }
+        .onAppear {
+            consumePending()
+            Notifier.scheduleNzt(store.data)
+            Alarms.scheduleWake(store.data.nzt)
+        }
         .onChange(of: store.askAI) { _, v in if v != nil { tab = .ai } }
     }
 }
