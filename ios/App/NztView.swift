@@ -7,14 +7,25 @@ enum NztAI {
         let main = d.mainTask(day)
         var s = "Дата: \(k) (\(DF.weekday.string(from: day))).\n"
         if !d.name.isEmpty { s += "Имя: \(d.name).\n" }
-        s += "Задачи: " + (tasks.isEmpty ? "нет" : tasks.map {
-            ($0.time.map { $0.timeString + " " } ?? "") + $0.title + ($0.important ? " (важно)" : "") + ($0.done ? " — сделано" : "")
-        }.joined(separator: "; ")) + "\n"
+        var items: [String] = []
+        for t in tasks {
+            var line: String = ""
+            if let tm = t.time { line += tm.timeString + " " }
+            line += t.title
+            if t.important { line += " (важно)" }
+            if t.done { line += " — сделано" }
+            items.append(line)
+        }
+        let taskLine: String = items.isEmpty ? "нет" : items.joined(separator: "; ")
+        s += "Задачи: " + taskLine + "\n"
         s += "Главная задача дня: \(main?.title ?? "не выбрана")\(main?.done == true ? " (сделана)" : "")\n"
         if let sl = d.sleep[k] { s += "Сон: лёг \(sl.bed), встал \(sl.wake), \(String(format: "%.1f", sl.hours)) ч, качество \(sl.quality)/5\n" }
         s += "Фокус сегодня: \(d.focusMinutes(day)) мин из \(d.nzt.focusTarget)\n"
         let daily = d.habits.filter { !$0.weekly }
-        if !daily.isEmpty { s += "Привычки: " + daily.map { $0.title + ($0.isDone(on: day) ? " ✓" : "") }.joined(separator: "; ") + "\n" }
+        if !daily.isEmpty {
+            let hs: [String] = daily.map { h -> String in h.isDone(on: day) ? h.title + " ✓" : h.title }
+            s += "Привычки: " + hs.joined(separator: "; ") + "\n"
+        }
         s += "Индекс ясности вчера: \(Nzt.clarity(d, day.adding(days: -1)).total)/100, сегодня: \(Nzt.clarity(d, day).total)/100\n"
         let overdue = d.tasks.filter { !$0.done && $0.day < day.startOfDay }.prefix(8)
         if !overdue.isEmpty { s += "Зависшие задачи: " + overdue.map(\.title).joined(separator: "; ") + "\n" }
