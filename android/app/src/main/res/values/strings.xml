@@ -3,4 +3,9 @@
     <string name="w_money">Доходы, расходы и остаток за месяц.</string>
     <string name="w_mood">Твоё настроение сегодня.</string>
     <string name="w_habits">Привычки на сегодня</string>
+    <string name="sc_voice">Голосовая команда</string>
+    <string name="sc_voice_long">Сказать команду помощнику</string>
+    <string name="sc_nzt">Режим NZT</string>
+    <string name="sc_focus">Фокус 25 мин</string>
+    <string name="tile_voice">Помощник</string>
 </resources>

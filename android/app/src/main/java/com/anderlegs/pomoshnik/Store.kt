@@ -42,7 +42,7 @@ object Prefs {
     fun setTheme(m: Int) { themeMode.intValue = m; sp.edit().putInt("theme_mode", m).apply() }
     fun setAlarmMode(v: Boolean) { alarmMode.value = v; sp.edit().putBoolean("alarm_mode", v).apply() }
     fun setSpeakAll(v: Boolean) { speakAll.value = v; sp.edit().putBoolean("speak_all", v).apply() }
-    val accentColor: Long get() = Palette.accents[accent.intValue].second
+    val accentColor: Long get() = if (themeMode.intValue == 3) 0xFF00E5FF else Palette.accents[accent.intValue].second
 }
 
 object Store {

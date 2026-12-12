@@ -233,5 +233,6 @@ class BootReceiver : BroadcastReceiver() {
         Store.init(context)
         Notifier.rescheduleAll(context)
         Widgets.refresh(context)
+        ScreenTime.schedule(context)
     }
 }

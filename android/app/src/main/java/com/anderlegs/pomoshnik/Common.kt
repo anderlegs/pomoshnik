@@ -83,9 +83,9 @@ fun PomoTheme(content: @Composable () -> Unit) {
     val dark = isDark()
     val scheme = if (dark) darkColorScheme(
         primary = accent, onPrimary = Color.White, secondary = accent,
-        background = Color.Black, onBackground = Color.White,
-        surface = Color(0xFF1C1C1E), onSurface = Color.White, surfaceVariant = Color(0xFF2C2C2E),
-        surfaceContainer = Color(0xFF1C1C1E), surfaceContainerHigh = Color(0xFF2C2C2E), surfaceContainerLow = Color(0xFF1C1C1E),
+        background = bgColor(), onBackground = Color.White,
+        surface = cardColor(), onSurface = Color.White, surfaceVariant = Color(0xFF2C2C2E),
+        surfaceContainer = cardColor(), surfaceContainerHigh = Color(0xFF2C2C2E), surfaceContainerLow = cardColor(),
         surfaceContainerHighest = Color(0xFF2C2C2E), outline = Color(0xFF48484A),
     ) else lightColorScheme(
         primary = accent, onPrimary = Color.White, secondary = accent,
@@ -97,10 +97,11 @@ fun PomoTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
-@Composable fun isDark(): Boolean = when (Prefs.themeMode.intValue) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
-@Composable fun accent(): Color = Color(Palette.accents[Prefs.accent.intValue].second)
-@Composable fun bgColor(): Color = if (isDark()) Color.Black else Color(0xFFF2F2F7)
-@Composable fun cardColor(): Color = if (isDark()) Color(0xFF1C1C1E) else Color.White
+@Composable fun isDark(): Boolean = when (Prefs.themeMode.intValue) { 1 -> false; 2, 3 -> true; else -> isSystemInDarkTheme() }
+fun isNztTheme(): Boolean = Prefs.themeMode.intValue == 3
+@Composable fun accent(): Color = if (isNztTheme()) Color(0xFF00E5FF) else Color(Palette.accents[Prefs.accent.intValue].second)
+@Composable fun bgColor(): Color = if (isNztTheme()) Color(0xFF03060D) else if (isDark()) Color.Black else Color(0xFFF2F2F7)
+@Composable fun cardColor(): Color = if (isNztTheme()) Color(0xFF0B1424) else if (isDark()) Color(0xFF1C1C1E) else Color.White
 @Composable fun primaryText(): Color = if (isDark()) Color.White else Color.Black
 @Composable fun subColor(): Color = Color(0xFF8E8E93)
 @Composable fun fill(alpha: Float): Color = primaryText().copy(alpha = alpha)

@@ -146,6 +146,7 @@ fun NztScreen(section: String, onClose: () -> Unit) {
                 SleepCard(d)
                 EnergyCard(d)
                 IdeasCard(d)
+                ScreenTimeCard()
                 StaleCard(d)
                 if (section != "review") ReviewCard(d, auto = false)
                 WinsCard(d)
@@ -179,6 +180,7 @@ private fun NztIntro() {
             fontSize = 15.sp, color = subColor(),
         )
         Pill("Включить режим NZT", modifier = Modifier.fillMaxWidth()) { Store.setNzt { it.copy(enabled = true) } }
+        Pill("Включить с неоновой темой NZT", filled = false, modifier = Modifier.fillMaxWidth()) { Store.setNzt { it.copy(enabled = true) }; Prefs.setTheme(3) }
     }
 }
 
@@ -644,6 +646,10 @@ private fun NztSettingsCard(d: AppData) {
         Text("Цель фокуса в день:", color = primaryText())
         val ft = listOf(60, 120, 180, 240)
         Segmented(ft.map { "${it / 60} ч" }, ft.indexOf(n.focusTarget).coerceAtLeast(0), { i -> Store.setNzt { it.copy(focusTarget = ft[i]) } }, Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Цветовая тема NZT (тёмно-синяя, неон)", color = primaryText(), modifier = Modifier.weight(1f))
+            IosSwitch(isNztTheme(), { v -> Prefs.setTheme(if (v) 3 else 2); Widgets.refresh(ctx) })
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("«Не беспокоить» в фокусе", color = primaryText(), modifier = Modifier.weight(1f))
             IosSwitch(n.dnd, { v -> Store.setNzt { it.copy(dnd = v) }; if (v && !Dnd.granted(ctx)) Dnd.request(ctx) })

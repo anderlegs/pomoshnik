@@ -141,7 +141,8 @@ class TodayWidget : GlanceAppWidget() {
             val d by Store.data.collectAsState()
             val accent = Color(Prefs.accentColor)
             val size = LocalSize.current
-            val tasks = d.tasksOn(LocalDate.now())
+            val main = d.day(todayKey()).mainTaskId?.let { mid -> d.tasks.firstOrNull { it.id == mid } }
+            val tasks = d.tasksOn(LocalDate.now()).filter { it.id != main?.id }
             val habits = d.habits.filter { !it.weekly } + d.habits.filter { it.weekly }
             val doneAll = tasks.count { it.done } + d.habits.count { it.isDone() }
             val totalAll = tasks.size + d.habits.size
@@ -152,6 +153,22 @@ class TodayWidget : GlanceAppWidget() {
                     WCheck(true, accent, 14)
                     Spacer(GlanceModifier.width(3.dp))
                     Text("$doneAll/$totalAll", style = TextStyle(color = wText, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                    Spacer(GlanceModifier.width(8.dp))
+                    Text("🎙", style = TextStyle(fontSize = 15.sp), modifier = GlanceModifier.clickable(actionStartActivity<VoiceActivity>()))
+                }
+                if (main != null) {
+                    Row(
+                        GlanceModifier.fillMaxWidth().cornerRadius(10.dp).background(ColorProvider(accent.copy(alpha = 0.16f))).padding(horizontal = 8.dp, vertical = 5.dp)
+                            .clickable(actionRunCallback<ToggleTaskAction>(actionParametersOf(idKey to main.id))),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        WCheck(main.done, accent, 16)
+                        Spacer(GlanceModifier.width(6.dp))
+                        Text("🎯 " + main.title, maxLines = 2, modifier = GlanceModifier.defaultWeight(),
+                            style = TextStyle(color = if (main.done) wSub else wText, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                textDecoration = if (main.done) TextDecoration.LineThrough else TextDecoration.None))
+                    }
+                    Spacer(GlanceModifier.height(4.dp))
                 }
                 when {
                     size.width < 200.dp -> {

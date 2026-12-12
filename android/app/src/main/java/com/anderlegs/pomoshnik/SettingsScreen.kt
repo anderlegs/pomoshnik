@@ -111,11 +111,13 @@ fun SettingsDialog(onDismiss: () -> Unit, onUpdate: (UpdateInfo) -> Unit) {
 
             FormSection("Тема") {
                 Box(Modifier.padding(12.dp)) {
-                    Segmented(listOf("Как в системе", "Светлая", "Тёмная"), Prefs.themeMode.intValue, { Prefs.setTheme(it) }, Modifier.fillMaxWidth())
+                    Segmented(listOf("Авто", "Светлая", "Тёмная", "NZT"), Prefs.themeMode.intValue, { Prefs.setTheme(it) }, Modifier.fillMaxWidth())
                 }
             }
 
             VoiceSettings()
+
+            VoiceCommandSettings()
 
             FormSection("Цвет оформления", "Меняет цвет галочек, кнопок, сообщений и виджетов.") {
                 for (row in 0 until 2) {

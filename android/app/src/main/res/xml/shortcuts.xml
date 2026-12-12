@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="voice" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_voice" android:shortcutLongLabel="@string/sc_voice_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.anderlegs.pomoshnik" android:targetClass="com.anderlegs.pomoshnik.VoiceActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="nzt" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_nzt">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.anderlegs.pomoshnik" android:targetClass="com.anderlegs.pomoshnik.MainActivity">
+            <extra android:name="open" android:value="nzt" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="focus" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_focus">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.anderlegs.pomoshnik" android:targetClass="com.anderlegs.pomoshnik.MainActivity">
+            <extra android:name="focusBlock" android:value="25" />
+        </intent>
+    </shortcut>
+</shortcuts>

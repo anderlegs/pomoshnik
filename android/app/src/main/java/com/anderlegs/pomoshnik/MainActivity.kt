@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity() {
         Notifier.rescheduleAll(this)
         Speaker.init(this)
         readTab(intent)
+        if (Prefs.sp.getBoolean("hotword", false)) HotwordService.start(this)
+        ScreenTime.schedule(this)
         setContent { PomoTheme { Root() } }
     }
 
@@ -82,11 +84,13 @@ class MainActivity : ComponentActivity() {
         if (t in 0..4) UiState.tab.intValue = t
         i?.getStringExtra("focusTask")?.let { UiState.tab.intValue = 1; UiState.focusTask.value = it }
         i?.getStringExtra("open")?.let { UiState.tab.intValue = 1; UiState.nzt.value = it }
-        i?.removeExtra("open"); i?.removeExtra("focusTask")
+        i?.getIntExtra("focusBlock", 0)?.takeIf { it > 0 }?.let { UiState.tab.intValue = 1; UiState.focusBlock.value = it }
+        i?.removeExtra("open"); i?.removeExtra("focusTask"); i?.removeExtra("focusBlock")
     }
 
     override fun onResume() {
         super.onResume()
+        UiState.resumes.intValue++
         Widgets.refresh(this)
     }
 }
@@ -100,6 +104,8 @@ object UiState {
     /** Free focus block (no task): minutes. */
     val focusBlock = mutableStateOf<Int?>(null)
     val focusMinutes = mutableStateOf(25)
+    val resumes = mutableIntStateOf(0)
+    var lastUpdateCheck = 0L
 }
 
 /** Chat state lives outside the screen so streaming continues when switching tabs. */
@@ -160,7 +166,13 @@ fun Root() {
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
-        update = runCatching { Updater.check() }.getOrNull()
+    }
+    LaunchedEffect(UiState.resumes.intValue) {
+        val now = System.currentTimeMillis()
+        if (now - UiState.lastUpdateCheck > 10 * 60_000L) {
+            UiState.lastUpdateCheck = now
+            runCatching { Updater.check() }.getOrNull()?.let { if (it.build > BuildConfig.VERSION_CODE) update = it }
+        }
     }
     // Status bar icons: light on the Today header, otherwise follow theme.
     LaunchedEffect(tab, dark) {
