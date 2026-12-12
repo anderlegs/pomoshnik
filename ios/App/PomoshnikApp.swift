@@ -129,6 +129,7 @@ struct RootView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            KeyboardDismisser.shared.install()
             withAnimation(.easeOut(duration: 0.2)) { keyboardShown = true }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
@@ -260,4 +261,39 @@ extension View {
         self.padding(padding)
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.card))
     }
+}
+
+/// Tap anywhere outside a text field (in any screen or sheet) to hide the keyboard.
+final class KeyboardDismisser: NSObject, UIGestureRecognizerDelegate {
+    static let shared = KeyboardDismisser()
+    private var installed = Set<ObjectIdentifier>()
+
+    func install() {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let ws = scene as? UIWindowScene else { continue }
+            for w in ws.windows where !installed.contains(ObjectIdentifier(w)) {
+                let g = UITapGestureRecognizer(target: self, action: #selector(tap(_:)))
+                g.cancelsTouchesInView = false
+                g.requiresExclusiveTouchType = false
+                g.delegate = self
+                w.addGestureRecognizer(g)
+                installed.insert(ObjectIdentifier(w))
+            }
+        }
+    }
+
+    @objc private func tap(_ g: UITapGestureRecognizer) {
+        g.view?.endEditing(true)
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        var v: UIView? = touch.view
+        while let cur = v {
+            if cur is UITextField || cur is UITextView || cur is UISearchBar { return false }
+            v = cur.superview
+        }
+        return true
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }

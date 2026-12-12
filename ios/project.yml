@@ -34,6 +34,14 @@ targets:
       properties:
         NSAlarmKitUsageDescription: "Будильник для задач и подъёма в режиме NZT"
         CFBundleDevelopmentRegion: ru
+        CFBundleDisplayName: "Помощник"
+        CFBundleName: "Помощник"
+        CFBundleSpokenName: "Помощник"
+        INAlternativeAppNames:
+          - INAlternativeAppName: "Помощнику"
+          - INAlternativeAppName: "Помощника"
+          - INAlternativeAppName: "Помощником"
+          - INAlternativeAppName: "Ассистент"
     dependencies:
       - target: PomoshnikWidget
   PomoshnikWidget:

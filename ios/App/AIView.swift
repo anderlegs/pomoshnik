@@ -360,6 +360,15 @@ struct AIView: View {
             }
         }
         HStack(alignment: .bottom, spacing: 8) {
+            if inputFocused {
+                Button { inputFocused = false } label: {
+                    Image(systemName: "keyboard.chevron.compact.down")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Palette.accent)
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(Palette.card))
+                }
+            }
             Button { voice.toggleRecording() } label: {
                 Image(systemName: voice.recording ? "stop.fill" : "mic.fill")
                     .font(.system(size: 17, weight: .bold))
@@ -420,6 +429,7 @@ struct AIView: View {
             return
         }
         input = ""
+        inputFocused = false
         store.mutate { $0.chat.append(ChatMessage(role: "user", content: t)) }
         streaming = true
         streamText = ""
