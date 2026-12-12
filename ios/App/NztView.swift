@@ -313,7 +313,7 @@ private struct FocusCard: View {
     }
 }
 
-private struct ProtocolCard: View {
+struct ProtocolCard: View {
     @EnvironmentObject var store: Store
     @State private var edit: ProtocolItem? = nil
 
@@ -355,7 +355,7 @@ private struct ProtocolCard: View {
     }
 }
 
-private struct ProtocolEditor: View {
+struct ProtocolEditor: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
     @State var item: ProtocolItem

@@ -28,6 +28,7 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if store.data.nzt.enabled && selected.isSameDay(Date()) {
                         NztTodayCard { store.openRequest = "nzt" }.padding(.top, 12)
+                        ProtocolCard()
                     }
                     SectionHeader(title: "СОБЫТИЯ", open: $eventsOpen)
                     if eventsOpen {
