@@ -41,7 +41,6 @@ targets:
           - INAlternativeAppName: "Помощнику"
           - INAlternativeAppName: "Помощника"
           - INAlternativeAppName: "Помощником"
-          - INAlternativeAppName: "Ассистент"
     dependencies:
       - target: PomoshnikWidget
   PomoshnikWidget:
