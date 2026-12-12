@@ -72,30 +72,3 @@ object Updater {
         return true
     }
 }
-
-object Speaker {
-    private var tts: TextToSpeech? = null
-    private var ready = false
-    private var pending: String? = null
-
-    fun init(ctx: Context) {
-        if (tts != null) return
-        tts = TextToSpeech(ctx.applicationContext) { st ->
-            if (st == TextToSpeech.SUCCESS) {
-                tts?.language = Locale("ru", "RU")
-                ready = true
-                pending?.let { speak(it) }
-                pending = null
-            }
-        }
-    }
-
-    fun speak(text: String) {
-        val clean = text.replace(Regex("```[\\s\\S]*?```"), " ").replace(Regex("[*_#`>]"), "").take(3900)
-        if (!ready) { pending = clean; return }
-        tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "pomo")
-    }
-
-    fun stop() { tts?.stop() }
-    val speaking: Boolean get() = tts?.isSpeaking == true
-}

@@ -115,6 +115,8 @@ fun SettingsDialog(onDismiss: () -> Unit, onUpdate: (UpdateInfo) -> Unit) {
                 }
             }
 
+            VoiceSettings()
+
             FormSection("Цвет оформления", "Меняет цвет галочек, кнопок, сообщений и виджетов.") {
                 for (row in 0 until 2) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
